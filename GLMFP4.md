@@ -43,7 +43,7 @@ GLM at high solved 2 of 10 to Qwen's 1 at every level ([FP4LOCAL.md](FP4LOCAL.md
 **Removed from both nodes on 2026-10-17** after the tests (`glmfp4/setup_nodes.sh` re-downloads it, 166 GiB); the live model is unchanged (Qwen FP4-Local, K=2).
 Reinstalled overnight 2026-10-23/24 for the temperature study ("Sampling temperature" below: no quality effect; `low` timed at
 4.2 s per HumanEval+ problem) and removed again. Reinstalled 2026-10-24 for the 32K thinking-budget rerun ("Thinking budget 32K"
-below), then on 2026-10-25 removed from the **head only**; the worker keeps the checkpoint and `~/glmfp4-cache` (2026-10-25).
+below), then on 2026-10-25 removed from the **head only**; on 2026-11-03 the worker's checkpoint (the same 52 GLM-only files, 165.3 GiB) and `~/glmfp4-cache` went too.
 
 ---
 
@@ -375,7 +375,7 @@ On the nodes: checkpoint in the HF cache (`models--nvidia--GLM-5.3-Flash-FP4-Loc
 node), caches in `~/glmfp4-cache` (root-owned files from the container; delete with a privileged container as in GLM.md).
 **Removed from both nodes on 2026-10-17**: only the 44 GLM-only blobs (165 GiB) were deleted from the shared blob store, no other model's links broke, and the b12x image stays because Qwen FP4-Local uses it. Head disk afterwards: 508 GB free.
 **2026-10-25:** after the 32K rerun, removed the same way from the **head only** (the 52 GLM-only files, 165.3 GiB; head back to 508 GB
-free); the worker keeps its copy.
+free); the worker kept its copy until 2026-11-03.
 
 ## Caveats / not measured
 

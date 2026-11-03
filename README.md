@@ -104,12 +104,13 @@ mimo/down.sh --qwen      # stop MiMo, relaunch config C (~11 min)
 mimo/down.sh --fp4local  # stop MiMo, relaunch the live FP4-Local
 GLM_VARIANT=E224 glm/setup_nodes.sh && GLM_VARIANT=E224 glm/up.sh   # GLM-5.3-Flash (not installed, 2026-10-25); glm/down.sh --fp4local to go back
 LIVE=1 SPEC_TOKENS=2 fp4local/up.sh   # the live model: nvidia FP4-Local as qwen3.8-flash-next, no key; plain fp4local/up.sh = benchmark mode (K=4, API key); fp4local/down.sh --qwen
-glmfp4/setup_nodes.sh && DEFAULT_EFFORT=high SPEC_TOKENS=3 glmfp4/up.sh   # nvidia GLM FP4-Local (not on the head, 2026-10-25; worker keeps a copy); glmfp4/down.sh --fp4local
+glmfp4/setup_nodes.sh && DEFAULT_EFFORT=high SPEC_TOKENS=3 glmfp4/up.sh   # nvidia GLM FP4-Local (on neither node, 2026-11-03); glmfp4/down.sh --fp4local
 deepseek/setup_nodes.sh && deepseek/up.sh   # DeepSeek-V4.1-Flash-1017 EXL3 (weights removed 2026-10-29, ~400 GB to rebuild); deepseek/down.sh --fp4local
 flint/setup_nodes.sh && flint/up.sh both    # Recursive Flint NVFP4 (head) + BF16 (worker), TP=1 (removed 2026-10-29); flint/down.sh --fp4local
 
-MiMo is **not on the head** (2026-10-25: removed 2026-10-07, reinstalled 2026-10-23 and 2026-10-24, removed from the head 2026-10-25; the worker
-keeps its weights and image). `setup_nodes.sh` re-downloads it on the head and rsyncs whatever the worker lacks.
+MiMo is **on neither node** (removed 2026-10-07, reinstalled 2026-10-23 and 2026-10-24, removed from the head 2026-10-25 and from
+the worker 2026-11-03). `setup_nodes.sh` re-downloads it on the head and rsyncs it to the worker.
+fp4local/install_boot.sh               # once: the live FP4-Local restarts by itself after a reboot or power cut (2026-11-03)
 ```
 
 ## Tests

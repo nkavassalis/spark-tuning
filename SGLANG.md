@@ -6,7 +6,7 @@ FP4-Local the whole time, and no SGLang server was started (the user's call, aft
 
 ## Answer
 
-**Not today, in any SGLang build.** Checked against the SGLang image already on the head (`lmsysorg/sglang:qwen38flashnext`,
+**Not today, in any SGLang build.** Checked against the SGLang image then on the head (`lmsysorg/sglang:qwen38flashnext`,
 built 2026-09-03, commit `593134d`), upstream `main` as of 2026-10-18 (`python/sglang/srt/models/qwen4_exp.py`), the newest
 Docker Hub tags (`v0.5.22-cu130` 2026-10-16, `nightly-dev-cu13-20261018-b234b5c3`) and open PRs. Two formats in the checkpoint
 have no reader in SGLang:
@@ -51,7 +51,7 @@ FP4-Local's ~20% concurrency gap to config C. Whether SGLang's EP would close it
 
 ## Context found on the nodes
 
-- The head still has `lmsysorg/sglang:qwen38flashnext` (33 GB): left over from the SGLang deployment the Qwen deployment repo
+- The head had `lmsysorg/sglang:qwen38flashnext` (33 GB; deleted 2026-11-03): left over from the SGLang deployment the Qwen deployment repo
   replaced with vLLM on 2026-08-31 (its root commit `6e08722`). That backup checkout no longer exists.
 - Revisit when either lands upstream: CSF scales or NVFP4 PLE tables in SGLang (`gh search prs --repo sgl-project/sglang csf`),
   or when nvidia lists SGLang under "Supported Runtime Engine(s)" on the model card (vLLM only at revision `b9ce18a`).

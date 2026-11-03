@@ -502,6 +502,13 @@ fp4local/up.sh              # benchmark mode: API_KEY lock-out; stops Qwen, ~12 
 fp4local/down.sh --qwen     # back to config C (~11 min)
 ```
 
+**After a reboot or power cut (2026-11-03):** `fp4local/install_boot.sh` (once) installs a systemd user unit
+`spark-fp4local.service` on both nodes. At boot it `docker start`s the `vllm_fp4local` container the last `up.sh` created, so
+the flags are the same; the worker waits for the head's rendezvous port first. It needs no root, because linger is enabled for
+the user. The unit does nothing if another model was live: switching removes the container. It also restarts benchmark mode
+if that was the last `up.sh`. Logs: `journalctl --user -u spark-fp4local` on each node. Before this, a power cut on
+2026-11-03 left the cluster down until `LIVE=1 SPEC_TOKENS=2 fp4local/up.sh` was run by hand.
+
 Knobs: `SPEC_TOKENS` (default 4, nvidia's), `MAX_SEQS`, `MAX_BATCHED`, `GMU` (0.80; 0.84 with `LIVE=1`), `PLE_MEMORY`
 (`disk`; `device` with `LIVE=1`; also `ram`/`shared`). With `API_KEY` set in
 `cluster.env`, `up.sh` locks the server and every client must send it.

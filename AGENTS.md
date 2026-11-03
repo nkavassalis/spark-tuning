@@ -9,7 +9,7 @@ Public notes, scripts and measured results from tuning LLM serving on a 2-node D
 - MiMo-V2.6-Flash-RL (DFlash 7): `MIMO.md`. Set up, benchmarked, then **removed from both nodes** on 2026-10-07. Reinstalled
   for one day on 2026-10-23 for a temperature study (thinking off: 0.6 beats the server's 1.0 on MBPP+, p=0.011, and 1.0 is 1.3–1.7×
   slower to solve; thinking on: tie; MIMO.md "Sampling temperature"), then removed again. Reinstalled 2026-10-24 for the 32K thinking-budget rerun (COMPARISON.md
-  "Thinking budget 32K instead of 16K"); on 2026-10-25 removed from the **head only**: the worker keeps its weights and image.
+  "Thinking budget 32K instead of 16K"); on 2026-10-25 removed from the **head only**, and on 2026-11-03 from the worker too (weights, image, cache, recipe): **not on either node**.
 - GLM-5.3-Flash, autotrust NAS-pruned NVFP4 builds E192 / E224 (NVFP4 MTP K=2): `GLM.md`. Benchmarked 2026-10-13:
   ties or beats Qwen C on every task benchmark (not on corpus NLL), 2–3× slower decode (~11.5 vs ~25.5 engine steps/s). E224 is the better GLM
   (same speed, 100% long context). **Removed from both nodes** on 2026-10-13 (checkpoints, image, caches); `GLM_VARIANT=E224 glm/setup_nodes.sh && GLM_VARIANT=E224 glm/up.sh` rebuilds it (158 GB download).
@@ -26,10 +26,10 @@ Public notes, scripts and measured results from tuning LLM serving on a 2-node D
   weight load). Best LiveCodeBench on the cluster (55.0%, vs config C p=0.003), ties elsewhere; decode 41/37 tok/s (effort low/max)
   vs Qwen FP4-Local 63/50. **Removed from both nodes** on 2026-10-17; reinstalled overnight 2026-10-23/24 for a temperature study (0.6 vs 1.0: no
   significant quality effect, LCB 57.5 / 53.8; `low` timed at 4.2 s per HumanEval+ problem; GLMFP4.md "Sampling temperature"), then removed again. Reinstalled 2026-10-24 for the 32K rerun; on 2026-10-25 removed from
-  the **head only** (the worker keeps its 166 GiB copy). `glmfp4/setup_nodes.sh && DEFAULT_EFFORT=high SPEC_TOKENS=3 glmfp4/up.sh` rebuilds it (166 GiB), `glmfp4/down.sh --fp4local` goes back.
+  the **head only**, and on 2026-11-03 from the worker too (checkpoint, cache): **not on either node**. `glmfp4/setup_nodes.sh && DEFAULT_EFFORT=high SPEC_TOKENS=3 glmfp4/up.sh` rebuilds it (166 GiB), `glmfp4/down.sh --fp4local` goes back.
 - DeepSeek-V4.1-Flash-1017 (Mia EAQ v1 EXL3 2.9 bpw, TensorFold native Zig engine, DSpark drafts): `DEEPSEEK.md`. Set up
   2026-10-28 without NFS, served and measured 2026-10-28/29 (best LCB on the cluster, 76-79%; post-cutoff AtCoder 70.1% vs Qwen
-  53.7%; 4 streams), then **weights removed from both nodes** on 2026-10-29. Its image and recipe checkout stay;
+  53.7%; 4 streams), then **weights removed from both nodes** on 2026-10-29, and its image, recipe checkout and build base on 2026-11-03;
   `deepseek/setup_nodes.sh && deepseek/up.sh` rebuilds it (~400 GB download). The TensorFold "2x faster" card is the same engine
   with LibertAI's near-identical 2.9 bpw pack: not set up (DEEPSEEK.md).
 - Recursive Flint, NVFP4 GGUF (head) and BF16 (worker), TP=1 each, vLLM nightly: `FLINT.md`. Measured 2026-10-29. The two builds tie
@@ -39,8 +39,12 @@ Public notes, scripts and measured results from tuning LLM serving on a 2-node D
   escalation model, in the private repo `pi-escalation`, not here.
 - Head-to-head: `QWEN_VS_MIMO.md` (and the three-way tables in `GLM.md`). **Current state (2026-10-29, back after the DeepSeek and Flint runs): nvidia
   FP4-Local (K=2, `LIVE=1`) serving on :8000 as `qwen3.8-flash-next`; config C is installed and comes back with `fp4local/down.sh --qwen`.**
-  MiMo and GLM FP4-Local are not on the head (2026-10-25; the worker still has both); `mimo/setup_nodes.sh && mimo/up.sh` rebuilds
-  MiMo (the head re-downloads ~178 GB, the worker rsync is then mostly a no-op).
+  MiMo and GLM FP4-Local are not on either node (head 2026-10-25, worker 2026-11-03); `mimo/setup_nodes.sh && mimo/up.sh` rebuilds
+  MiMo (~178 GB download plus the rsync to the worker).
+  **Auto-start (2026-11-03, after a power cut left the cluster down):** a systemd user unit `spark-fp4local.service` on each node
+  (`fp4local/install_boot.sh`, linger on, no root) restarts the `vllm_fp4local` container left by the last `fp4local/up.sh` at boot;
+  the worker waits for the head's rendezvous port. Switching to another model removes that container, so then nothing starts at boot.
+  Images left (2026-11-03): `eugr/spark-vllm-b12x` (FP4-Local) and `vllm/vllm-openai:qwen38-flash-next` (config C) on both, `spark-quality` on the worker.
   Off-cluster: Recursive Flint on a Mac mini, sister repo [mac-tuning](https://github.com/nkavassalis/mac-tuning) (2026-10-25).
 Goal for all: fast, high-quality single-user code generation for coding agents, with no change that
 alters output quality unless it is measured.
@@ -88,7 +92,7 @@ tell the user. Fixing it means scrubbing plus a history rewrite, and rotating an
 | `glm/setup_nodes.sh` | head download, MTP config flip (`num_nextn_predict_layers` 1), rsync to worker, image pull, patch script copy |
 | `glm/up.sh` / `glm/down.sh [--qwen]` | switch cluster to GLM (writes `~/glm-cache/serve.sh` per node, container `vllm_glm`) / stop it |
 | `glm/patch_vllm.py` | idempotent in-container patch of vLLM 0.31.0 so the standalone `mtp-nvfp4/` draft loads |
-| `fp4local/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh` | FP4-Local at TP=2 with nvidia's recipe (compile on, user-approved 2026-10-16); `API_KEY` locks it for benchmarks, `LIVE=1` serves it to agents |
+| `fp4local/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh`, `boot.sh`, `install_boot.sh [--uninstall]` | FP4-Local at TP=2 with nvidia's recipe (compile on, user-approved 2026-10-16); `API_KEY` locks it for benchmarks, `LIVE=1` serves it to agents |
 | `glmfp4/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh [--fp4local\|--qwen]` | GLM FP4-Local at TP=2 with nvidia's recipe (+ LM-only, max-num-seqs 8); knobs `SPEC_TOKENS`, `MAX_BATCHED`, `GMU`, `EP`, `LM_ONLY`; `API_KEY` lock-out |
 | `DEEPSEEK.md` | DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on TensorFold: recipe review, Mia vs LibertAI/TensorFold-card packs, no-NFS setup, speed, quality, contamination check |
 | `deepseek/lib.sh`, `setup_nodes.sh [--only N]`, `up.sh`, `down.sh [--fp4local\|--qwen]` | MiaAI-Lab's recipe (pinned `RECIPE_COMMIT`, unmodified) in its no-NFS mode: worker prepares, head gets rank 0's files; downloads/builds memory-capped (`DL_MEM`, `MEM_CAP`); `up.sh` runs the recipe's `./start.sh restart` (knobs `CONTEXT`, `PARALLEL`, `REASONING_EFFORT`, ...; `API_KEY` lock-out) |
@@ -100,7 +104,7 @@ tell the user. Fixing it means scrubbing plus a history rewrite, and rotating an
 ## How to run
 ```bash
 cp cluster.env.example cluster.env   # fill in (never commit)
-mimo/setup_nodes.sh                  # idempotent; ~178 GB weights (MiMo is NOT on the head as of 2026-10-25; the worker keeps a copy)
+mimo/setup_nodes.sh                  # idempotent; ~178 GB weights (MiMo is on neither node as of 2026-11-03)
 mimo/up.sh                           # stops Qwen (FP4-Local or config C), starts MiMo (~13.5 min) + proxy
 mimo/down.sh --fp4local              # back to the live Qwen FP4-Local (--qwen: config C)
 ```

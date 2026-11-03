@@ -9,7 +9,7 @@ This page covers what we added around it, what we measured, and the agent caveat
 
 **Status (2026-10-07):** set up, tested, benchmarked, then **removed from both nodes**. Reinstalled for one day on 2026-10-23
 for the temperature study below, then removed again. Reinstalled 2026-10-24 for the 32K thinking-budget rerun, then on 2026-10-25
-removed from the **head only**; the worker keeps its weights, `mimo-cache`, `mimo-recipe` and the recipe image (2026-10-25). The cluster serves Qwen FP4-Local
+removed from the **head only** (2026-10-25), and on 2026-11-03 from the worker too (weights, `mimo-cache`, `mimo-recipe`, the recipe image). The cluster serves Qwen FP4-Local
 ([FP4LOCAL.md](FP4LOCAL.md), since 2026-10-16); MiMo is kept only as this documentation plus the scripts and results here. To run it again for future
 model investigation: `mimo/setup_nodes.sh` (re-downloads 178 GB weights, ~25 min, then rsyncs to the worker in
 ~6 min) and `mimo/up.sh` (~14 min to serving). Agents then use `http://<head>:8000/mimo/v1` (the tool-call-cap

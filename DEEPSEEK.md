@@ -2,8 +2,8 @@
 
 **Status 2026-10-29:** served and measured 2026-10-28/29 (speed, quality, time to solve, the post-cutoff AtCoder set; below),
 then stopped and its weights (`~/dsv41-hf`, 295 GiB on the head, 587 GiB on the worker) **removed from both nodes** on
-2026-10-29. The engine image `tensorfold-dsv41:exl3-tp2-928adbd0e57d` and the recipe checkout stay on both;
-`deepseek/setup_nodes.sh` re-downloads (~400 GB) and rebuilds the weight files. Current cluster state:
+2026-10-29. The engine image `tensorfold-dsv41:exl3-tp2-928adbd0e57d`, the recipe checkout and the worker's `pytorch:26.07-py3`
+build base were removed on 2026-11-03; `deepseek/setup_nodes.sh` re-downloads (~400 GB), rebuilds the image and the weight files. Current cluster state:
 [AGENTS.md Purpose](AGENTS.md#purpose).
 
 **Verdict:** the strongest hard-problem coder measured on the cluster (LiveCodeBench 76-79% vs ≤59%; post-cutoff AtCoder 70.1%
