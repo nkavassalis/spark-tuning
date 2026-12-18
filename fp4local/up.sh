@@ -13,10 +13,20 @@
 #   EP (0; 1 = --enable-expert-parallel, as config C runs).
 #   PLE_MEMORY: disk (recipe; io_uring reads from NVMe), ram/shared (mapped host), device (table in GPU memory). This build's
 #   VLLM_PLE_TABLE_MEMORY rejects "device", so device goes in as --additional-config '{"ple_table_memory":"device"}'.
+# TP=1: the head alone (nvidia's validated single-Spark layout), leaving the worker free for other work. Only the head's
+#   containers are stopped and checked; on the worker the one thing done is removing the TP=2 rank-1 vllm_fp4local container.
+#   Defaults to nvidia's recipe (PLE on disk, GMU 0.8) even with LIVE=1: at TP=1 the whole 50.6 GiB PLE table would sit on one
+#   node, ~27 GiB more than TP=2's share. Back to both nodes: run the TP=2 command again (it stops this first).
+#   TP=1 LIVE=1 SPEC_TOKENS=2 fp4local/up.sh
+# KEEP: space-separated names of non-model containers to leave running (e.g. an idle shell). They must hold no model memory.
+# While waiting for the API, the container is removed if a node's MemAvailable falls below 2 GiB (the overcommit that hung the
+# head once, QWEN.md).
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 SPEC_TOKENS=${SPEC_TOKENS:-4}; MAX_SEQS=${MAX_SEQS:-8}; MAX_BATCHED=${MAX_BATCHED:-4096}
-LIVE=${LIVE:-0}; EP=${EP:-0}
+LIVE=${LIVE:-0}; EP=${EP:-0}; TP=${TP:-2}; KEEP=${KEEP:-}
+case $TP in 1) NODES=$HEAD; GMU=${GMU:-0.8}; PLE_MEMORY=${PLE_MEMORY:-disk} ;; 2) NODES="$HEAD $WORKER" ;;
+  *) echo "TP must be 1 or 2"; exit 1 ;; esac
 if [ "$LIVE" = 1 ]; then GMU=${GMU:-0.84}; PLE_MEMORY=${PLE_MEMORY:-device}   # live: PLE table in memory (FP4LOCAL.md, 2026-10-21)
 else GMU=${GMU:-0.8}; PLE_MEMORY=${PLE_MEMORY:-disk}; fi                       # benchmark mode: nvidia's recipe
 EPARG=""; [ "$EP" = 1 ] && EPARG="--enable-expert-parallel"
@@ -26,24 +36,24 @@ NAMES=$SERVED_NAME
 if [ "$LIVE" = 1 ]; then NAMES="qwen3.8-flash-next $SERVED_NAME"; API_KEY=""; fi
 
 . "$ROOT/scripts/models.sh"
-stop_other_models "$CNAME"   # never two models in memory at once
-for n in "$HEAD" "$WORKER"; do on "$n" "docker rm -f $CNAME >/dev/null 2>&1 || true"; done
-for n in "$HEAD" "$WORKER"; do
-  # quality-harness containers (image spark-quality:*) hold no model; anything else does (same rule as scripts/models.sh)
-  on "$n" "docker ps --format '{{.Image}}' | grep -qv '^spark-quality:' && { echo 'refusing: other containers are running on $n'; docker ps; exit 1; } || true"
-done
-for n in "$WORKER" "$HEAD"; do drop_caches "$n"; done
+# never two models in memory at once; then nothing but this model, the quality harness and KEEP may run on NODES
+STOP_NODES=$NODES stop_other_models "$CNAME" $KEEP
+for n in "$HEAD" "$WORKER"; do on "$n" "docker rm -f $CNAME >/dev/null 2>&1 || true"; done   # TP=1: the worker's rank 1 too
+for n in $NODES; do drop_caches "$n"; done
 
 head_ip=$(link_ip "$HEAD")
 snap=snapshots/$HF_REV
-on "$HEAD" "[ -f ~/$HUB_DIR/$snap/config.json ]" || { echo "checkpoint missing on head; run fp4local/setup_nodes.sh"; exit 1; }
-on "$WORKER" "[ -f ~/$HUB_DIR/$snap/config.json ]" || { echo "checkpoint missing on worker; run fp4local/setup_nodes.sh"; exit 1; }
+for n in $NODES; do
+  on "$n" "[ -f ~/$HUB_DIR/$snap/config.json ]" || { echo "checkpoint missing on $n; run fp4local/setup_nodes.sh"; exit 1; }
+done
 on "$HEAD" "rm -f ~/$CACHE_NAME/api_key"
 if [ -n "${API_KEY:-}" ]; then
   printf '%s' "$API_KEY" | on "$HEAD" "umask 077; cat > ~/$CACHE_NAME/api_key"
 fi
 
 serve_script() {   # serve_script <rank> <extra args>; nvidia's DGX Spark env, verbatim
+  local par="--tensor-parallel-size 1 --pipeline-parallel-size 1"
+  [ "$TP" = 2 ] && par="--tensor-parallel-size 2 --pipeline-parallel-size 1 --nnodes 2 --node-rank $1 --master-addr $head_ip --master-port $MASTER_PORT"
   cat <<EOS
 set -e
 $PLE_ENV
@@ -63,8 +73,7 @@ export B12X_W4A16_A4_PREFILL=1
 KEY=""; [ -s /root/.cache/api_key ] && KEY="--api-key \$(cat /root/.cache/api_key)"
 exec vllm serve /root/.cache/huggingface/hub/models--nvidia--Qwen3.8-Flash-Next-FP4-Local/$snap \\
   --served-model-name $NAMES \\
-  --tensor-parallel-size 2 --pipeline-parallel-size 1 --nnodes 2 --node-rank $1 \\
-  --master-addr $head_ip --master-port $MASTER_PORT \\
+  $par \\
   --mamba-cache-mode align --enable-prefix-caching --enable-chunked-prefill \\
   --dtype bfloat16 --kv-cache-dtype fp8 --quantization modelopt_mixed \\
   --block-size 16 --load-format b12x \\
@@ -95,9 +104,11 @@ start() {   # start <node> <rank> <extra args>
     -e NCCL_NVLS_ENABLE=0 -e NCCL_IGNORE_CPU_AFFINITY=1 -e NCCL_DEBUG=WARN \
     --entrypoint bash $IMAGE /root/.cache/serve.sh >/dev/null && echo started rank $rank"
 }
-echo "== head (rank 0)"; start "$HEAD" 0 "--host 0.0.0.0 --port $PORT"
-for i in $(seq 1 60); do on "$HEAD" "timeout 1 bash -c '</dev/tcp/$head_ip/$MASTER_PORT'" 2>/dev/null && break; sleep 5; done
-echo "== worker (rank 1)"; start "$WORKER" 1 "--headless"
+echo "== head (rank 0, TP=$TP)"; start "$HEAD" 0 "--host 0.0.0.0 --port $PORT"
+if [ "$TP" = 2 ]; then
+  for i in $(seq 1 60); do on "$HEAD" "timeout 1 bash -c '</dev/tcp/$head_ip/$MASTER_PORT'" 2>/dev/null && break; sleep 5; done
+  echo "== worker (rank 1)"; start "$WORKER" 1 "--headless"
+fi
 
 echo "== waiting for the API (docker logs -f $CNAME on the head to watch)"
 AUTH=""; [ -n "${API_KEY:-}" ] && AUTH="-H 'Authorization: Bearer $API_KEY'"
@@ -105,11 +116,14 @@ t0=$(date +%s)
 for i in $(seq 1 360); do
   if on "$HEAD" "curl -sf -m 5 $AUTH localhost:$PORT/v1/models" 2>/dev/null | grep -q "qwen3.8-flash-next"; then
     echo "ready after $(( $(date +%s) - t0 )) s"; break; fi
-  for n in "$HEAD" "$WORKER"; do
+  for n in $NODES; do
+    avail=$(on "$n" "awk '/MemAvailable/{print int(\$2/1048576)}' /proc/meminfo")
+    if [ "$avail" -lt 2 ]; then
+      echo "MemAvailable ${avail} GiB on $n: removing $CNAME"; for m in $NODES; do on "$m" "docker rm -f $CNAME >/dev/null"; done; exit 1; fi
     if ! on "$n" "docker ps -q -f name=^$CNAME\$" | grep -q .; then
       echo "$CNAME exited on $n:"; on "$n" "docker logs --tail 60 $CNAME 2>&1"; exit 1; fi
   done
   sleep 10
 done
 on "$HEAD" "docker logs $CNAME 2>&1 | grep -E 'GPU KV cache size|Maximum concurrency|Model loading took' | tail -3"
-for n in "$HEAD" "$WORKER"; do on "$n" "free -g | awk '/Mem:/{print \"$n mem used/avail GiB:\", \$3, \$7}'"; done
+for n in $NODES; do on "$n" "free -g | awk '/Mem:/{print \"$n mem used/avail GiB:\", \$3, \$7}'"; done

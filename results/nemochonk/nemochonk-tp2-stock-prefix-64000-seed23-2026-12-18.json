@@ -1,0 +1,27 @@
+{
+ "api": "<head>",
+ "model": "nemochonk-nano",
+ "args": {
+  "api": "http://<head>:8000",
+  "tokens": 64000,
+  "load": 3,
+  "idle": 600,
+  "steps": "cold",
+  "json": "results/nemochonk/nemochonk-tp2-stock-prefix-64000-seed23-2026-12-18.json",
+  "seed": 23
+ },
+ "rows": [
+  {
+   "step": "cold (first sight)",
+   "prompt_tokens": 56590,
+   "recomputed": 56590,
+   "cached": 0,
+   "cached_pct": 0.0,
+   "e2e_s": 15.5,
+   "kv_after": 0.0,
+   "overlap_requests": 0,
+   "queries_delta": 56590,
+   "clean": true
+  }
+ ]
+}

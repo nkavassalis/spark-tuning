@@ -99,6 +99,9 @@ def build_ctx(kind, tokens):
     return "".join(FILLER.format(i=i) for i in range(max(1, int(tokens / 25))))
 
 
+EXTRA = {}   # --extra: merged into every request at the top level
+
+
 def run(base, model, ctx, task, n, temp, thinking=None, chat_kwargs=None):
     payload = {"model": model,
                "messages": [{"role": "user", "content": ctx + "\n\n" + TASKS[task]}],
@@ -109,6 +112,7 @@ def run(base, model, ctx, task, n, temp, thinking=None, chat_kwargs=None):
         payload["chat_template_kwargs"] = {"enable_thinking": thinking}
     if chat_kwargs:                          # e.g. GLM-5.3 {"reasoning_effort": "low"}
         payload.setdefault("chat_template_kwargs", {}).update(chat_kwargs)
+    payload.update(EXTRA)                    # top-level fields, e.g. Mistral 5 {"reasoning_effort": "low"}
     req = urllib.request.Request(base + "/v1/chat/completions",
                                  data=json.dumps(payload).encode(),
                                  headers=HEADERS)
@@ -147,8 +151,12 @@ def main():
                     help="send chat_template_kwargs.enable_thinking (default: don't send, server default applies)")
     ap.add_argument("--chat-kwargs", type=json.loads, default=None,
                     help='extra chat_template_kwargs as JSON, e.g. \'{"reasoning_effort":"low"}\' (GLM-5.3 always thinks)')
+    ap.add_argument("--extra", type=json.loads, default={},
+                    help='extra top-level request fields as JSON, e.g. \'{"reasoning_effort":"low"}\' (Mistral 5: '
+                         'reasoning_effort is top-level and chat_template_kwargs is rejected)')
     ap.add_argument("--json", help="write results to this file")
     a = ap.parse_args()
+    EXTRA.update(a.extra)
 
     # warm-up (first request after launch triggers FlashInfer autotune)
     think = {"default": None, "on": True, "off": False}[a.thinking]
@@ -179,7 +187,7 @@ def main():
                              "ttft_s": statistics.median(ttfts), "acceptance": acc})
     if a.json:
         with open(a.json, "w") as f:
-            json.dump({"label": a.label, "thinking": a.thinking, "chat_kwargs": a.chat_kwargs, "url": a.url, "time": time.strftime("%F %T"),
+            json.dump({"label": a.label, "thinking": a.thinking, "chat_kwargs": a.chat_kwargs, "extra": a.extra, "url": a.url, "time": time.strftime("%F %T"),
                        "decode_tokens": a.decode, "repeats": a.repeats, "rows": rows}, f, indent=1)
         print(f"\nwrote {a.json}")
 
