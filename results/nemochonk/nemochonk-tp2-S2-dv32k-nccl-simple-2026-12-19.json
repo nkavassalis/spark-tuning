@@ -1,0 +1,122 @@
+{
+ "date": "2026-12-19",
+ "what": "NCCL_PROTO=Simple vs NCCL's default (LL), S2 + 2 drafts + pruned head, TP=2, API key on",
+ "cold_prefill_simple": [
+  {
+   "file": "simple-prefix-32000-51.json",
+   "prompt_tokens": 28275,
+   "e2e_s": 7.13,
+   "clean": true
+  },
+  {
+   "file": "simple-prefix-32000-52.json",
+   "prompt_tokens": 28275,
+   "e2e_s": 7.04,
+   "clean": true
+  },
+  {
+   "file": "simple-prefix-64000-53.json",
+   "prompt_tokens": 56590,
+   "e2e_s": 16.91,
+   "clean": true
+  },
+  {
+   "file": "simple-prefix-64000-54.json",
+   "prompt_tokens": 56590,
+   "e2e_s": 14.41,
+   "clean": true
+  }
+ ],
+ "cold_prefill_default_same_day": {
+  "28275": [
+   7.07,
+   7.06
+  ],
+  "56590": [
+   14.54,
+   14.56
+  ]
+ },
+ "decode_simple_1k_T0": {
+  "label": "",
+  "thinking": "default",
+  "chat_kwargs": null,
+  "extra": {
+   "reasoning_effort": "high"
+  },
+  "url": "http://<head>:8000",
+  "time": "2026-12-19 18:26:33",
+  "decode_tokens": 500,
+  "repeats": 3,
+  "rows": [
+   {
+    "context": 1000,
+    "temp": 0.0,
+    "task": "code",
+    "prompt_tokens": 836,
+    "decode_tok_s": 50.53643093548857,
+    "all_decode_tok_s": [
+     48.97647158317386,
+     50.53643093548857,
+     52.63290809711167
+    ],
+    "ttft_s": 0.3711702823638916,
+    "acceptance": {
+     "per_pos": [
+      0.6201550387596899,
+      0.3178294573643411
+     ],
+     "mean_accept_len": 1.937984496124031,
+     "draft_accept_rate": 0.4689922480620155
+    }
+   },
+   {
+    "context": 1000,
+    "temp": 0.0,
+    "task": "code_ts",
+    "prompt_tokens": 840,
+    "decode_tok_s": 49.276844651101115,
+    "all_decode_tok_s": [
+     48.89896134918069,
+     49.276844651101115,
+     50.82891779452438
+    ],
+    "ttft_s": 0.3764922618865967,
+    "acceptance": {
+     "per_pos": [
+      0.571969696969697,
+      0.3181818181818182
+     ],
+     "mean_accept_len": 1.8901515151515151,
+     "draft_accept_rate": 0.44507575757575757
+    }
+   },
+   {
+    "context": 1000,
+    "temp": 0.0,
+    "task": "edit",
+    "prompt_tokens": 1038,
+    "decode_tok_s": 57.979336777222265,
+    "all_decode_tok_s": [
+     57.979336777222265,
+     58.445381631063455,
+     57.87531673757573
+    ],
+    "ttft_s": 0.4198122024536133,
+    "acceptance": {
+     "per_pos": [
+      0.7422222222222222,
+      0.48
+     ],
+     "mean_accept_len": 2.2222222222222223,
+     "draft_accept_rate": 0.6111111111111112
+    }
+   }
+  ]
+ },
+ "decode_default_1k_T0_tok_s": {
+  "code": 52.2,
+  "code_ts": 57.5,
+  "edit": 57.4
+ }
+}
