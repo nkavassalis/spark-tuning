@@ -1,7 +1,7 @@
 # Draft issue for mistral/Mistral5-NemoChonk-Preview: long-prompt prefill on SM120 is dominated by the padded indexer
 
-**Not posted.** For the user to review and post as an issue (not a PR: the fix needs kernel work in the fork, which we haven't
-written). Everything below the line is the issue body. Profile files and method: `NEMOCHONK.md` "Where long-prompt prefill time goes".
+**Not posted.** For the user to review and post as an issue. The scoring half has a tested runtime patch
+(`nemochonk/patch_indexer_heads.py`); the fused top-k doesn't. Everything below the line is the issue body. Profile files and method: `NEMOCHONK.md` "Where long-prompt prefill time goes".
 
 ---
 
@@ -39,8 +39,19 @@ Everything except the indexer is flat per step. At 250K the indexer is 27% of pr
   ~47 s at 500K, ~186 s at 1M.
 - `fused_mqa_topk_prefill` for SM120 and for 4 heads: most of the top-k time on top (~8 / ~33 / ~133 s).
 
-Together, a cold 1M-token prompt would go from ~10 min to ~4.5 min on this setup. Decode is unaffected (it reads only the top
-2,048). Happy to test a branch on two Sparks.
+Together, a cold 1M-token prompt would go from ~10 min to ~4.5 min on this setup (estimate). Decode is unaffected (it reads
+only the top 2,048).
+
+### The first fix, tried
+
+We wrote the small-head scoring as a Triton kernel with `fp8_fp4_mqa_logits`'s contract (compressed logits over the first 4 heads),
+swapped in at runtime for prefill only. Against DeepGEMM it matches to ≤ 1.9e-15 relative (unit test, 3 layouts) and 9.3e-15
+on a real 249K prompt; the padded heads' weights were 0 on every call. Long-context retrieval is unchanged (142/144 both ways).
+One 536 × 250K-key call: 6.79 ms (DeepGEMM, 32 heads) → 3.27 ms (Triton, 4 heads; the FP32 output write alone is ~2 ms).
+Cold prefill: 249K 82.7 → 75.3 s (−9%), 500K 222.1 → 187.1 s (−16%); 28K and 57K unchanged. The kernel is here:
+https://github.com/nkavassalis/spark-tuning/blob/main/nemochonk/patch_indexer_heads.py — happy to turn it into a PR against
+`indexer.py` (skip the padding when the small-head path applies) if that's the direction you'd take. The fused top-k for SM120
+is the larger remaining piece and we haven't attempted it. Happy to test a branch on two Sparks.
 
 Things ruled out: the cross-node all-reduce is not link-bound here (forcing `NCCL_PROTO=Simple` changed nothing), and the indexer
 already runs DeepGEMM's SM120 kernel, not a fallback.

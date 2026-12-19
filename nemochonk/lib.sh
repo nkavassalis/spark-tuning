@@ -37,6 +37,8 @@ recipe_env() { echo "NEMO_HOME=\$HOME/$NEMO_HOME MODEL_DIR=\$HOME/$MODEL_DIR"; }
 #   memory through torch symmetric memory, which only works inside one machine ("Failed to send fd" across two Sparks,
 #   2026-12-18). 0 is the fork's own switch to the unfused NCCL all-reduce it falls back to when the fused path is unavailable.
 # NCCL_PROTO=<protocols>: passed to NCCL (unset = NCCL's own choice; 2026-12-19 prefill experiment, NEMOCHONK.md).
+# INDEXER_HEADS=<n>: sets NEMO_INDEXER_HEADS for patch_indexer_heads.py (score the sparse-attention indexer over its real n
+#   heads in Triton, not 32 padded ones in DeepGEMM); INDEXER_CHECK=<n> also compares the first n calls with DeepGEMM.
 # DRAFT_VOCAB=<token-list JSON>: sets NEMO_DRAFT_VOCAB=/work/draft_vocab/<its name> for the pruned-vocabulary draft head
 # (nemochonk/patch_draft_vocab.py; up.sh copies the file and patches the fork; the patch is a no-op without the variable).
 make_container() {
@@ -45,7 +47,7 @@ make_container() {
     docker run -d --name $CNAME --gpus all --ipc=host --network host \
       --ulimit memlock=-1 --ulimit stack=67108864 --device /dev/infiniband \
       -v \$HOME/$NEMO_HOME:/work -v \$HOME/$MODEL_DIR:/model:ro -v \$HOME/$RECIPE_DIR:/recipe:ro \
-      -e HF_HOME=/work/hfcache -e HF_HUB_OFFLINE=1 -e VLLM_HOST_IP=$ip -e VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0 ${DRAFT_VOCAB:+-e NEMO_DRAFT_VOCAB=/work/draft_vocab/$(basename "$DRAFT_VOCAB")} \
+      -e HF_HOME=/work/hfcache -e HF_HUB_OFFLINE=1 -e VLLM_HOST_IP=$ip -e VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0 ${INDEXER_HEADS:+-e NEMO_INDEXER_HEADS=$INDEXER_HEADS} ${INDEXER_CHECK:+-e NEMO_INDEXER_CHECK=$INDEXER_CHECK} ${DRAFT_VOCAB:+-e NEMO_DRAFT_VOCAB=/work/draft_vocab/$(basename "$DRAFT_VOCAB")} \
       -e NCCL_SOCKET_IFNAME=$IFACE -e GLOO_SOCKET_IFNAME=$IFACE -e NCCL_IB_HCA==$HCA -e NCCL_IB_GID_INDEX=3 \
       -e NCCL_NET=IB -e NCCL_IB_DISABLE=0 -e NCCL_IB_ROCE_VERSION_NUM=2 -e NCCL_CUMEM_ENABLE=0 \
       -e NCCL_NVLS_ENABLE=0 -e NCCL_IGNORE_CPU_AFFINITY=1 -e NCCL_DEBUG=WARN ${NCCL_PROTO:+-e NCCL_PROTO=$NCCL_PROTO} \

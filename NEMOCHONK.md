@@ -309,7 +309,7 @@ reverse lookup) stops at 128K. Same builder, longer prompts (`quality/run_deep.s
   output, one began a correct-looking answer and then copied source code back out until the cap. Two more answered the direct and
   reverse lookups but missed the two-hop. The two 768K samples were both right, so above 256K failures look intermittent rather than
   a steady slide; 2–8 samples can't tell those apart. 257K–477K is untested.
-- **Prefill slows with length** (prefill = wall time minus answer tokens at ~50 tok/s): ~4,000 tok/s at 28K, ~3,080 at 250K, ~2,290 at
+- **Prefill slows with length** (measured before the 4-head indexer patch, which takes 500K from ~2,250 to ~2,670 tok/s; prefill = wall time minus answer tokens at ~50 tok/s): ~4,000 tok/s at 28K, ~3,080 at 250K, ~2,290 at
   500K, ~1,740 at 740K, so doubling 250K to 500K costs ~2.7× the time. Extrapolated, not measured: a cold 1M prompt takes ~10–11 min.
   Qwen config C stayed flat to 182K (3,640 tok/s, QWEN.md). Cause (profiled 2026-12-19, "Where long-prompt prefill time goes"): the sparse-attention indexer scores every
   earlier position for every new token and takes a top-2048 over them, which is all-against-all during prefill.
@@ -367,8 +367,8 @@ with the profiler, 81.2 s of kernel time on rank 0, in 33 steps of 7,744 tokens.
   again across the 9 indexer layers, which is about the 8.3 s of top-k at GB10's 273 GB/s.
 - **Estimated headroom** (arithmetic on this profile, not measured): a 4-head scoring path at the same efficiency would save ~11.6 s
   at 250K, ~47 s at 500K and ~186 s at 1M. A fused path for SM120 would save most of the top-k on top (~8 / ~33 / ~133 s).
-  Together: a cold 500K prompt from ~3.5 min to ~2 min, 1M from ~10 min to ~4.5 min. That needs kernel work in the fork, so it
-  is drafted as an issue for Mistral (`nemochonk/upstream-indexer-issue.md`), not patched here.
+  Together: a cold 500K prompt from ~3.5 min to ~2 min, 1M from ~10 min to ~4.5 min. The scoring half was then done here
+  (next section: measured −16% at 500K); the fused top-k is not done (see "What we didn't do" there).
 - **The all-reduce isn't link-bound.** NCCL picks its low-latency `LL` protocol even for these ~48 MB messages (~3.1 ms each).
   Forcing `NCCL_PROTO=Simple` (new pass-through knob in `nemochonk/lib.sh`) changed nothing: cold prefill 7.13 / 7.04 s at 28K and
   14.41 s at 57K (one outlier at 16.91 s), vs 7.07 / 7.06 and 14.54 / 14.56 with the default; decode at 1K, T=0 50.5 / 49.3 / 58.0
@@ -377,6 +377,53 @@ with the profiler, 81.2 s of kernel time on rank 0, in 33 steps of 7,744 tokens.
 Files: `results/nemochonk/nemochonk-tp2-S2-dv32k-prefill256k-profile-2026-12-19.json` (per step),
 `results/nemochonk/nemochonk-tp2-S2-dv32k-prefill256k-profile-rank0-2026-12-19.txt` (kernel table),
 `results/nemochonk/nemochonk-tp2-S2-dv32k-nccl-simple-2026-12-19.json`.
+
+### Indexer scoring over the 4 real heads (2026-12-19)
+
+`nemochonk/patch_indexer_heads.py` (applied by `up.sh`, **on by default since 2026-12-19**; `INDEXER_HEADS=` turns it off) is a
+runtime patch in the same style as the draft-head one: one new module and one marked hook line in
+`model_executor/layers/sparse_attn_indexer.py`, `--revert` removes only those, and it does nothing without `NEMO_INDEXER_HEADS`.
+It replaces the prefill call to DeepGEMM's `fp8_fp4_mqa_logits` with a Triton kernel that computes the same thing over the
+first 4 heads only: score(i, j) = Σ_h w[i,h] · ReLU(q[i,h]·k[j] · k_scale[j]), written to the same compressed table. Any call it
+doesn't recognise (MX scales on SM100, FP4, other head sizes) and decode's paged path still go to DeepGEMM.
+
+Checks:
+- **Unit test against DeepGEMM and a PyTorch reference** (512 rows × 4,096 keys; causal, packed-requests and offset layouts; FP32
+  and BF16 output): relative difference ≤ 1.9e-15 (FP32) and ≤ 1.3e-10 (BF16), against DeepGEMM's own test bound of 1e-3.
+- **Live on a real 249K prompt** (`INDEXER_CHECK=60`: both kernels on the first 60 calls with ≥ 16K keys, per rank): worst
+  relative difference 9.3e-15, and the 28 dropped heads' weights were exactly 0 on every call.
+- **Retrieval at 64K/128K** (`NC-low-idx4`): 142/144, same as without the patch (one question changed each way).
+- **Decode at 1K, T=0**: 54.4 / 51.1 / 62.4 tok/s vs 52.2 / 57.5 / 57.4 (noise; the patch only touches prefill).
+
+Kernel, one indexer call at 250K context (536 rows × 250K keys): DeepGEMM over 32 heads 6.79 ms, Triton over 4 heads 3.27 ms
+after a tile sweep (32 × 128 tiles, 4 warps). Not 8× faster, because writing the FP32 score table takes 1.96 ms at
+GB10's 273 GB/s whatever computes it.
+
+Cold prefill, same prompts, one request at a time after a warm-up request:
+
+| Prompt | DeepGEMM (32 padded heads) | **Triton (4 heads)** | change |
+|---|---|---|---|
+| 28,275 tokens | 7.07 / 7.06 / 7.18 s | 7.16 / 7.11 s | none |
+| 56,590 tokens | 14.54 / 14.56 s | 14.48 / 14.37 s | none |
+| 249,248 tokens | 82.7 s (3,014 tok/s) | **75.3 s** (3,312 tok/s) | **−9%** |
+| 499,647 tokens | 222.1 s (2,250 tok/s) | **187.1 s** (2,671 tok/s) | **−16%** |
+
+One run per cell. The gain grows with length because the indexer's share does. Extrapolated (not measured): ~−20–25% at 1M.
+
+**What we didn't do** (2026-12-19):
+- **Fused scoring + top-k for SM120.** The bigger remaining cost: at 250K the FP32 score table (~1.1 TB across the indexer
+  layers) is still written and read back, ~8 s of top-k plus the table write inside the 3.27 ms above. A kernel that keeps a running
+  top-2048 per row and never writes the table (what the fork's SM100-only `fused_mqa_topk_prefill` does) would remove most of it.
+  That's several days of CUDA work with an uncertain win, so it stays in the issue draft for Mistral.
+- **BF16 scores or the fork's `deep_select` top-k.** They would halve the table traffic, but BF16 can reorder near-tied scores
+  and so change which positions get attended. That's a quality-affecting change that would need the suite. Not tried.
+- **Splitting the indexer across the two GPUs.** Both ranks compute the whole indexer, so TP=2 doesn't speed it up. Splitting
+  it means gathering a huge score table over the link, so it's probably not worth it. Not tried.
+- **Decode's indexer** (`fp8_fp4_paged_mqa_logits`) still pads to 32 heads. In decode it's a small share of the step. Not measured.
+- **Not upstream yet.** The clean fix belongs in the fork's `indexer.py` (skip the padding when a small-head path exists) and is
+  more than our runtime wrapper. The draft issue (`nemochonk/upstream-indexer-issue.md`) now carries these numbers.
+
+Files: `results/nemochonk/nemochonk-tp2-indexer-heads-2026-12-19.json`, `results/quality/NC-low-idx4/`.
 
 ## Quality
 
