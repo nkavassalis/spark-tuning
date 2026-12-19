@@ -421,7 +421,7 @@ One run per cell. The gain grows with length because the indexer's share does. E
   it means gathering a huge score table over the link, so it's probably not worth it. Not tried.
 - **Decode's indexer** (`fp8_fp4_paged_mqa_logits`) still pads to 32 heads. In decode it's a small share of the step. Not measured.
 - **Not upstream yet.** The clean fix belongs in the fork's `indexer.py` (skip the padding when a small-head path exists) and is
-  more than our runtime wrapper. The draft issue (`nemochonk/upstream-indexer-issue.md`) now carries these numbers.
+  more than our runtime wrapper. Reported with these numbers as [mistral/Mistral5-NemoChonk-Preview#35](https://github.com/mistral/Mistral5-NemoChonk-Preview/issues/35) (2026-12-19; body in `nemochonk/upstream-indexer-issue.md`).
 
 Files: `results/nemochonk/nemochonk-tp2-indexer-heads-2026-12-19.json`, `results/quality/NC-low-idx4/`.
 

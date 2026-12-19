@@ -1,8 +1,9 @@
-# Draft issue for mistral/Mistral5-NemoChonk-Preview: long-prompt prefill on SM120 is dominated by the padded indexer
+# Issue on mistral/Mistral5-NemoChonk-Preview: long-prompt prefill on SM120 is dominated by the padded indexer
 
-**Not posted.** For the user to review and post as an issue. The scoring half has a tested runtime patch
-(`nemochonk/patch_indexer_heads.py`); the fused top-k doesn't. Everything below the line is the issue body. Profile files and method: `NEMOCHONK.md` "Where long-prompt prefill time goes".
-
+**Posted 2026-12-19 from the user's account as [mistral/Mistral5-NemoChonk-Preview#35](https://github.com/mistral/Mistral5-NemoChonk-Preview/issues/35)**
+(the fork's agent rules restrict PRs, not issues). Laid out in their performance template; the closing line was changed to
+"AI assistance (Claude) was used for the profiling, the kernel and this write-up." Profile files and method: `NEMOCHONK.md`
+"Where long-prompt prefill time goes".
 ---
 
 **Title:** Mistral 5 Nano: long-prompt prefill on SM120 (GB10) is dominated by the DSA indexer (4 heads padded to 32; fused top-k is SM100-only)
