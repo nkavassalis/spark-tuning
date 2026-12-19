@@ -9,7 +9,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); . "$ROOT/nemochonk/lib.sh"
 : "${API:?API not set (cluster.env)}"; : "${API_KEY:?API_KEY must be set: the sweep runs locked}"; export API API_KEY
-KS=${KS:-"2 3 4 1"}; REPEATS=${REPEATS:-3}; VARIANT=${VARIANT:-stock}; DATE=$(date +%F)
+KS=${KS:-"2 3 4 1"}; REPEATS=${REPEATS:-3}; VARIANT=${VARIANT:-S2}; DATE=$(date +%F)
 running() { curl -s -m 10 -H "Authorization: Bearer $API_KEY" "$API/metrics" | awk '/^vllm:num_requests_running/{s+=$2} END{print s+0}'; }
 for K in $KS; do
   echo "=== MTP_TOKENS=$K: relaunch"

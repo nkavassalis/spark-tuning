@@ -2,10 +2,10 @@
 # up.sh: switch the cluster to Mistral 5 Nano at TP=2 across both Sparks. Stops every other model (stop_other_models), drops
 # the page cache, starts the recipe's server (scripts/start.sh, unmodified) on the head as rank 0, then on the worker as a
 # headless rank 1, and waits for the API. The multi-node flags go to `vllm serve` as start.sh's extra arguments.
-#   nemochonk/up.sh                    # TP=2, VARIANT=stock, MTP 2 drafts, 1M context
+#   nemochonk/up.sh                    # TP=2, VARIANT=S2 (2026-12-19), MTP 2 drafts, 1M context
 #   PROFILE=1 nemochonk/up.sh          # + vLLM's torch profiler on both nodes (POST /start_profile, /stop_profile; traces in ~/nemochonk/prof)
 #   EP=1 nemochonk/up.sh               # TP=2 + --enable-expert-parallel (the fork has not validated EP; measured here)
-#   VARIANT=S2 nemochonk/up.sh         # same weights, MXFP8 trunk on b12x instead of FlashInfer CUTLASS
+#   VARIANT=stock nemochonk/up.sh      # same weights, FP8 trunk on FlashInfer CUTLASS (S2 runs it on b12x: +13-14% decode, NEMOCHONK.md)
 # Knobs (env): VARIANT (stock|S2; the recipe's re-quantizing variants are refused), EP (0), MTP (1), MTP_TOKENS (2; 2026-12-19 sweep, NEMOCHONK.md),
 #   MAXLEN (1048576), MAXSEQS (16), MAXBATCHED (8192), GMU (0.75), all passed to the recipe's start.sh.
 # If API_KEY is set (cluster.env), the head serves with --api-key (benchmark lock-out). LIVE=1 serves without it.
@@ -13,7 +13,7 @@
 # head once, QWEN.md).
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-VARIANT=${VARIANT:-stock}; EP=${EP:-0}; LIVE=${LIVE:-0}
+VARIANT=${VARIANT:-S2}; EP=${EP:-0}; LIVE=${LIVE:-0}
 case $VARIANT in stock|S2) ;; *) echo "VARIANT=$VARIANT re-quantizes the weights; only stock or S2 (lib.sh)"; exit 1 ;; esac
 KNOBS="VARIANT=$VARIANT MTP=${MTP:-1} MTP_TOKENS=${MTP_TOKENS:-2} MAXLEN=${MAXLEN:-1048576} MAXSEQS=${MAXSEQS:-16} MAXBATCHED=${MAXBATCHED:-8192} GMU=${GMU:-0.75} PORT=$PORT"
 EPARG=""; [ "$EP" = 1 ] && EPARG="--enable-expert-parallel"

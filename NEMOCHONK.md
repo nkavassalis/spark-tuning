@@ -5,8 +5,9 @@
 parallelism if that works and is faster, at its full 1M context. How much KV does that leave? No re-quantization (user's call):
 the checkpoint's own weights only.
 
-**Status 2026-12-19:** serving at TP=2 on both nodes (`VARIANT=stock`, MTP 3 until the 2026-12-19 draft sweep, 2 from the next launch, 1,048,576 context), on 2026-12-19 opened to pi (`LIVE=1`), then locked again with the API key for the speed research; pi config
-(`pi/models.json.example`, provider `mistral`). The quality suite finished on 2026-12-19, and the user's call is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
+**Status 2026-12-19:** serving at TP=2 on both nodes, `VARIANT=S2` with 2 MTP drafts since the 2026-12-19 speed work (below; stock
+with 3 drafts before that), 1,048,576 context, open to pi (`LIVE=1`, provider `mistral` in `pi/models.json.example`). The user's call
+(2026-12-19) is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
 
 **Verdict (2026-12-19):** the best hard-problem coder on the cluster other than DeepSeek, and a statistical tie with it: LiveCodeBench
 73.8%, post-cutoff AtCoder 69.4%, both beating Qwen FP4-Local at p<0.0001. It ties Qwen on HumanEval+, MBPP+ and GSM8K and leads on long
@@ -171,7 +172,21 @@ measured KL against stock at the noise floor, 0.0047 vs 0.0047). It is not a re-
 
 **+13–14% decode, and every cell is faster** (1K and 128K, all three tasks). The profile accounts for it: the FP8 GEMMs drop by
 6.2 ms per step and nothing else moves (kernel total 44.9 ms per step against 44.1 measured). Against the 2026-12-18 setup (stock,
-3 drafts: 37.6 tok/s at T=0.6, effort `high`), S2 with 2 drafts is +17%. Quality on S2: partial rerun below.
+3 drafts: 37.6 tok/s at T=0.6, effort `high`), S2 with 2 drafts is +17%.
+
+**Quality on S2 (2026-12-19, `STEPS="1 2 3"` of `run_suite.sh`, labels `NC-high-S2` / `NC-low-S2`): no difference.** Same
+settings as the stock suite. Paired against stock (problems only S2 solved / problems only stock solved):
+
+| Test | S2 | stock | paired |
+|---|---|---|---|
+| LiveCodeBench (80), `high` | 73.8 | 73.8 | 3 / 3, p=1.0 |
+| HumanEval+ (164), `high` | 94.5 | 94.5 | 2 / 2, p=1.0 |
+| HumanEval+ (164), `low` | 93.3 | 93.9 | 2 / 3, p=1.0 |
+| MBPP+ (378), `low` | 79.1 | 78.3 | 11 / 8, p=0.65 |
+| Long context (144), `low` | 99.3 | 99.3 | the same single miss |
+
+**`nemochonk/up.sh` defaults to `VARIANT=S2` since 2026-12-19** (`VARIANT=stock` goes back). AtCoder, time to solve and GSM8K were not
+rerun on S2.
 
 Files: `results/nemochonk/nemochonk-tp2-S2-mtp2-sweep-2026-12-19.json`, `results/nemochonk/nemochonk-tp2-S2-mtp2-profile-2026-12-19.json`.
 
