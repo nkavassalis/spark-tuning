@@ -29,6 +29,46 @@
           }
         }
       ]
+    },
+    "mistral": {
+      "baseUrl": "http://<head>:8000/v1",
+      "api": "openai-completions",
+      "apiKey": " ",
+      "compat": {
+        "supportsDeveloperRole": false
+      },
+      "models": [
+        {
+          "id": "nemochonk-nano",
+          "name": "Mistral 5 Nano (local, TP=2)",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 32000,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "max",
+            "max": "max"
+          },
+          "samplingParams": {
+            "temperature": 1.0,
+            "top_p": 1.0,
+            "min_p": 0.005
+          }
+        }
+      ]
     }
   }
 }

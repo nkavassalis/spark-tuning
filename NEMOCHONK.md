@@ -5,8 +5,8 @@
 parallelism if that works and is faster, at its full 1M context. How much KV does that leave? No re-quantization (user's call):
 the checkpoint's own weights only.
 
-**Status 2026-12-19:** serving at TP=2 on both nodes (`VARIANT=stock`, MTP 3, 1,048,576 context), still with the benchmark API key. The quality
-suite finished on 2026-12-19, and the user's call is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
+**Status 2026-12-19:** serving at TP=2 on both nodes (`VARIANT=stock`, MTP 3, 1,048,576 context), on 2026-12-19 opened to pi (`LIVE=1`), then locked again with the API key for the speed research; pi config
+(`pi/models.json.example`, provider `mistral`). The quality suite finished on 2026-12-19, and the user's call is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
 
 **Verdict (2026-12-19):** the best hard-problem coder on the cluster other than DeepSeek, and a statistical tie with it: LiveCodeBench
 73.8%, post-cutoff AtCoder 69.4%, both beating Qwen FP4-Local at p<0.0001. It ties Qwen on HumanEval+, MBPP+ and GSM8K and leads on long

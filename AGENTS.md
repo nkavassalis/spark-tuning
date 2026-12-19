@@ -48,8 +48,10 @@ Public notes, scripts and measured results from tuning LLM serving on a 2-node D
   **2026-11-16 to 2026-12-18 (user's call): the same model on the head alone** (`TP=1 LIVE=1 SPEC_TOKENS=2 fp4local/up.sh`, PLE on
   disk, GMU 0.8) so the worker was free for other testing. `TP=1` is an option for later single-node use, not the standard config.
   **Since 2026-12-18: Mistral 5 Nano at TP=2 on both nodes (`nemochonk/up.sh`); after its suite finished, the user decided (2026-12-19) to keep it
-  running and not return to Qwen. As of 2026-12-19 it is still API-key locked and has no boot unit. FP4-Local is stopped, so pi has no endpoint
-  until Mistral is relaunched with `LIVE=1` (and pi given a provider for it) or `nemochonk/down.sh --fp4local` is run.**
+  running and not return to Qwen. From 2026-12-19 02:09 UTC it served without the API key (`LIVE=1 nemochonk/up.sh`) as `nemochonk-nano`; **later on 2026-12-19 it was
+  locked again for the decode-speed research (user's call), so pi gets 401 until `LIVE=1 nemochonk/up.sh`**. pi config: the
+  `mistral` provider in `pi/models.json.example` (1M context; pi's `medium` maps to `high` because the server rejects `medium`). It has no boot unit as of 2026-12-19,
+  so after a power cut nothing serves until `LIVE=1 nemochonk/up.sh`. FP4-Local is stopped; `nemochonk/down.sh --fp4local` goes back.**
   MiMo and GLM FP4-Local are not on either node (head 2026-10-25, worker 2026-11-03); `mimo/setup_nodes.sh && mimo/up.sh` rebuilds
   MiMo (~178 GB download plus the rsync to the worker).
   **Auto-start (2026-11-03, after a power cut left the cluster down):** a systemd user unit `spark-fp4local.service` on each node
@@ -88,7 +90,7 @@ tell the user. Fixing it means scrubbing plus a history rewrite, and rotating an
 | `GLMFP4.md` | nvidia GLM FP4-Local: K sweep, speed, quality vs Qwen C / FP4-Local / E192 / E224, time-to-solve at C=1 |
 | `COMPARISON.md` | 2026-10-18 roll-up: every model × reasoning setting (Qwen off/low/medium/xhigh, MiMo off/on, GLM low/high/max): quality, time to solve, speed, usage advice |
 | `SGLANG.md` | 2026-10-18 research: no SGLang build reads FP4-Local (CSF expert scales: lossless offline fix; NVFP4 PLE table: needs an SGLang patch); published SGLang 2× Spark numbers not faster for single-user; nothing run |
-| `pi/models.json.example` | IP-free copy of the pi provider config for the live Qwen: temperature 0.6 via `samplingParams`, image input on |
+| `pi/models.json.example` | IP-free copy of the pi provider config: `qwen` (FP4-Local, temperature 0.6 via `samplingParams`, image input on) and `mistral` (Mistral 5 Nano, 1M context, card sampling, `thinkingLevelMap` onto `low`/`high`/`max`) |
 | `cluster.env.example` | template for the untracked `cluster.env` (HEAD, WORKER, API, REPO, MIMO_RECIPE, optional API_KEY) |
 | `scripts/` | Qwen-era benchmark tools; `bench_decode.py` works for any model (`--model`, `--url`, `--extra` for top-level request fields); `prefix_probe.py` measures prefix-cache behaviour; `watch_stalls.sh` is the 2 s stall sampler; `models.sh` = `stop_other_models`, the one-model-at-a-time guard every `up.sh` calls (`test_models.sh` tests it offline); `check_repo.py` is the doc/script drift check |
 | `quality/` | quality-eval harness (runs on a node with docker; `API` env required). `NOTHINK_TEMP`/`NOTHINK_TOP_P` sample thinking-off runs (unset = greedy); `run_tts.sh` + `tts_score.py` time to solve at concurrency 1; `run_deep.sh` `LCB_DATA` picks the LCB problem file (default `lcb80.jsonl`) |
