@@ -119,12 +119,45 @@ tok/s ÷ mean accepted length (accepted drafts + 1); ms per step is its inverse 
   Speculative decoding verifies every draft against the full model, so the draft length doesn't change outputs beyond the usual sampling noise.
 - **Each extra draft costs ~7.5 ms of step time** (41.7 → 50.1 → 57.4 → 64.3 ms), on a base of ~34 ms for the full model's
   verify pass. Drafts 3 and 4 add little: draft 3 is accepted ~15% of the time and draft 4 adds 0.02 tokens per step. A draft is one MTP layer plus
-  the 262,144-entry output head, so 7.5 ms per draft is a lot for one layer: profiling it is the next step.
+  the 262,144-entry output head, so 7.5 ms per draft is a lot for one layer: the profile below shows ~4.6 ms of it is the output head.
 - The step-time pattern sets the ceiling for draft tuning: at 34 ms the verify pass alone allows at most ~29 steps/s.
 - One run per length. The K=3 rerun came in at 36.4 tok/s at T=0.6, against 37.6 on 2026-12-18 in the same cells, which gives the noise
   (~3%). T=1.0, the card's sampling and what pi sends, was not swept; lower acceptance there would favour fewer drafts.
 
 Files: `results/nemochonk/nemochonk-tp2-stock-mtp{1,2,3,4}-sweep-2026-12-19.json`.
+
+### Where a decode step goes (profile, 2026-12-19)
+
+`PROFILE=1 nemochonk/up.sh` (vLLM's torch profiler on both ranks), `VARIANT=stock`, 2 drafts, effort `high`, T=0, one request
+decoding 400 tokens, nothing else running. 30 engine steps were profiled after 10 warm-up steps, with CUDA graphs on as in
+normal serving. Kernel time per step, rank 0 (rank 1 within 0.2 ms on every line):
+
+| Kernel group | ms per step | share | estimated floor at 273 GB/s |
+|---|---|---|---|
+| Checkpoint's FP8-scaled layers (shared experts, dense FFN, ...) on FlashInfer CUTLASS, ~103 GEMMs | **10.3** | 20% | ~1.9 ms for ~0.5 GB per node (estimate) |
+| Output head (262,144 × 3,072, BF16, half per node), 2 draft passes as cuBLAS GEMV | **9.6** | 19% | 2 × 2.95 ms |
+| Output head, verify pass (CUTLASS sm80 GEMM) | 3.6 | 7% | 2.95 ms |
+| BF16 GEMMs over 80 µs (mostly the GDP linear-attention projections), ~33 | 8.5 | 17% | near the floor (~8 ms for ~2.2 GB of BF16 per node) |
+| MoE experts, MXFP4 on Humming, plus routing | 8.2 | 16% | not estimated |
+| NCCL all-reduce / all-gather, ~118 per step at ~30 µs | 3.6 | 7% | |
+| Other BF16 GEMMs, cuBLAS, norms, elementwise, GDP recurrence, sparse MQA | 7.5 | 15% | |
+| **Total** | **51.3** | | the sweep measured 50.1 ms per step at 2 drafts |
+
+What this says about decode speed (the floors are byte counts ÷ GB10's 273 GB/s, not measurements):
+- **The cross-node all-reduce is not the bottleneck**: 3.6 ms, 7% of the step. NCCL tuning can win at most ~3 ms, so it drops to
+  the bottom of the list. The fused all-reduce that only works within one machine would save part of that 3.6 ms, not more.
+- **The biggest waste is the FP8 trunk kernel**: ~10 ms for weights that should stream in ~2 ms. The recipe's `VARIANT=S2` moves exactly
+  these GEMMs from FlashInfer CUTLASS to b12x. It keeps the same weights (the recipe measured KL at the noise floor: 0.0047 vs 0.0047), and it
+  measured +12% on one Spark. Next step.
+- **The output head is a quarter of the step** (13.2 ms): it's read three times per step, once per pass, in BF16, and the draft passes use a
+  GEMV that runs at ~64% of the bandwidth floor. Each extra draft costs ~7.5 ms (sweep above), and about 4.6 ms of that is this one
+  matrix. Two levers that keep the weights: a faster kernel for the M=1 draft GEMV (up to ~3 ms per step), or drafting over a
+  reduced vocabulary (the full model still verifies every token, so outputs are unchanged; it needs a patch to the fork, and acceptance would have to be
+  re-measured). Quantizing the head (the recipe's variant B) is out under the no-re-quant rule.
+- **The BF16 GDP projections are already at the floor**: only quantizing them (recipe variant A) would help, and that's out under the same rule.
+
+Files: `results/nemochonk/nemochonk-tp2-stock-mtp2-profile-2026-12-19.json` (both ranks, grouped) and
+`results/nemochonk/nemochonk-tp2-stock-mtp2-profile-rank0-2026-12-19.txt` (the profiler's kernel table).
 
 ## Quality
 

@@ -1,0 +1,102 @@
+{
+ "date": "2026-12-19",
+ "config": "TP=2, VARIANT=stock, MTP 2 drafts, effort high, T=0, 31-token prompt, 400 tokens ignore_eos, API key locked, nothing else running",
+ "profiler": "vLLM torch profiler, warmup 10 / active 30 engine steps (CUDA graphs on); per step = kernel time / 30",
+ "note": "kernel time can exceed wall time slightly: streams overlap",
+ "breakdown": {
+  "rank0": {
+   "FP8 trunk GEMMs (FlashInfer CUTLASS)": {
+    "ms_per_step": 10.26,
+    "calls_per_step": 103.3
+   },
+   "lm_head, draft passes (cuBLAS GEMV, BF16)": {
+    "ms_per_step": 9.6,
+    "calls_per_step": 5.2
+   },
+   "GDP projections (CUTLASS sm80 GEMM, BF16)": {
+    "ms_per_step": 8.5,
+    "calls_per_step": 33.1
+   },
+   "MoE experts MXFP4 (Humming) + routing": {
+    "ms_per_step": 8.25,
+    "calls_per_step": 217.0
+   },
+   "lm_head, verify pass (CUTLASS sm80 GEMM, BF16)": {
+    "ms_per_step": 3.61,
+    "calls_per_step": 1.0
+   },
+   "NCCL all-reduce / all-gather": {
+    "ms_per_step": 3.56,
+    "calls_per_step": 117.7
+   },
+   "other BF16 GEMMs (CUTLASS sm80)": {
+    "ms_per_step": 3.08,
+    "calls_per_step": 136.2
+   },
+   "other small kernels (norms, elementwise, copies)": {
+    "ms_per_step": 1.99,
+    "calls_per_step": 1093.0
+   },
+   "other cuBLAS": {
+    "ms_per_step": 1.31,
+    "calls_per_step": 69.2
+   },
+   "GDP recurrence": {
+    "ms_per_step": 0.9,
+    "calls_per_step": 66.0
+   },
+   "sparse MQA attention": {
+    "ms_per_step": 0.24,
+    "calls_per_step": 95.0
+   },
+   "_total_ms_per_step": 51.32
+  },
+  "rank1": {
+   "FP8 trunk GEMMs (FlashInfer CUTLASS)": {
+    "ms_per_step": 10.33,
+    "calls_per_step": 103.0
+   },
+   "lm_head, draft passes (cuBLAS GEMV, BF16)": {
+    "ms_per_step": 9.44,
+    "calls_per_step": 5.2
+   },
+   "GDP projections (CUTLASS sm80 GEMM, BF16)": {
+    "ms_per_step": 8.44,
+    "calls_per_step": 32.9
+   },
+   "MoE experts MXFP4 (Humming) + routing": {
+    "ms_per_step": 8.24,
+    "calls_per_step": 216.5
+   },
+   "NCCL all-reduce / all-gather": {
+    "ms_per_step": 3.72,
+    "calls_per_step": 117.4
+   },
+   "lm_head, verify pass (CUTLASS sm80 GEMM, BF16)": {
+    "ms_per_step": 3.54,
+    "calls_per_step": 1.0
+   },
+   "other BF16 GEMMs (CUTLASS sm80)": {
+    "ms_per_step": 3.06,
+    "calls_per_step": 135.9
+   },
+   "other small kernels (norms, elementwise, copies)": {
+    "ms_per_step": 1.97,
+    "calls_per_step": 1090.3
+   },
+   "other cuBLAS": {
+    "ms_per_step": 1.31,
+    "calls_per_step": 69.1
+   },
+   "GDP recurrence": {
+    "ms_per_step": 0.89,
+    "calls_per_step": 65.9
+   },
+   "sparse MQA attention": {
+    "ms_per_step": 0.24,
+    "calls_per_step": 94.7
+   },
+   "_total_ms_per_step": 51.16
+  }
+ }
+}
