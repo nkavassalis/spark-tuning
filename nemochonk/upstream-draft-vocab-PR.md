@@ -75,4 +75,4 @@ The same four fail on unmodified `16916ca` on this GPU (`4 failed, 4 passed in 1
 new tests pass (`test_gpu_draft_vocab.py`: masked equality with the full head for `head_dtype` None and fp32, `get_top_tokens`,
 refresh after a target weight update with the same storage, out-of-range ids rejected).
 
-AI assistance (Claude) was used to write this change. [Submitter: only keep the next sentence once it's true] I have reviewed every changed line and re-run the tests above myself.
+AI assistance (Claude) was used to write this change. I (Nick Kavassalis) have reviewed every changed line and re-run the tests above myself.

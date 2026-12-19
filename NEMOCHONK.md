@@ -6,7 +6,7 @@ parallelism if that works and is faster, at its full 1M context. How much KV doe
 the checkpoint's own weights only.
 
 **Status 2026-12-19:** serving at TP=2 on both nodes, `VARIANT=S2` with 2 MTP drafts over the pruned 32K draft vocabulary since the 2026-12-19 speed work (below: ~53–54 tok/s;
-stock with 3 drafts and the full draft head before that, ~37), 1,048,576 context, open to pi (`LIVE=1`, provider `mistral` in `pi/models.json.example`). The user's call
+stock with 3 drafts and the full draft head before that, ~37), 1,048,576 context, open to pi (`LIVE=1`, provider `mistral` in `pi/models.json.example`, a 256K window since 2026-12-19: see "Retrieval and prefill at 128K–768K"). The user's call
 (2026-12-19) is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
 
 **Verdict (2026-12-19):** the best hard-problem coder on the cluster other than DeepSeek, and a statistical tie with it: LiveCodeBench
@@ -290,6 +290,34 @@ script's own prefill check reads 4,036 / 4,047 tok/s at 18,866 / 37,693 tokens (
 Files: `results/nemochonk/nemochonk-tp2-S2-dv32k-prefix-32000-seed{31,32}-2026-12-19.json` and `-64000-seed{33,34}-`,
 `results/nemochonk/bench-nemochonk-tp2-S2-dv32k.{json,md}`. The Qwen column is DEEPSEEK.md's FP4-Local live run.
 
+### Retrieval and prefill at 128K–768K (2026-12-19)
+
+The suite's long-context test (24 planted look-alike functions in Python stdlib code; three questions each: direct lookup, two-hop,
+reverse lookup) stops at 128K. Same builder, longer prompts (`quality/run_deep.sh` with `LONGCTX_LENGTHS="128000 256000 512000 768000
+960000" LONGCTX_PER=8 LONGCTX_CONC=1`), effort `low`, greedy, 32K token budget, S2 + pruned head, one request at a time, label
+`NC-low-1m-dv32k`. Stopped by the user after 768K samples 0–1 to free the cluster: 960K not run, 768K is two samples.
+
+| Target length | prompt tokens | fully correct | questions right | answer never written (32K cap) | cold prefill |
+|---|---|---|---|---|---|
+| 128K | 116–133K | 8/8 | 24/24 | 0 | (cache hits: the suite had just sent these prompts) |
+| 256K | 237–313K | **8/8** | **24/24** | 0 | ~3,080 tok/s (~80 s) |
+| 512K | 478–520K | **3/8** | 13/24 | **3** | ~2,290 tok/s (~3.6 min) |
+| 768K | 737–742K | 2/2 | 6/6 | 0 | ~1,740 tok/s (~7 min) |
+
+- **Clean to 256K, unreliable by 512K.** At 512K three answers never arrived: two spent the whole 32K budget reasoning with no
+  output, one began a correct-looking answer and then copied source code back out until the cap. Two more answered the direct and
+  reverse lookups but missed the two-hop. The two 768K samples were both right, so above 256K failures look intermittent rather than
+  a steady slide; 2–8 samples can't tell those apart. 257K–477K is untested.
+- **Prefill slows with length** (prefill = wall time minus answer tokens at ~50 tok/s): ~4,000 tok/s at 28K, ~3,080 at 250K, ~2,290 at
+  500K, ~1,740 at 740K, so doubling 250K to 500K costs ~2.7× the time. Extrapolated, not measured: a cold 1M prompt takes ~10–11 min.
+  Qwen config C stayed flat to 182K (3,640 tok/s, QWEN.md). Likely cause, not profiled: the sparse-attention indexer scores every
+  earlier position for every new token and takes a top-2048 over them, which is all-against-all during prefill, on reference kernels.
+  Decode is unaffected (it reads only the top-2048).
+- **pi gets a 256K window since 2026-12-19** (`contextWindow` 262144 in `pi/models.json.example`; compacts above ~222K): the highest
+  length measured clean, and a cold miss there already costs ~80 s. The server still accepts 1M.
+
+Files: `results/quality/NC-low-1m-dv32k/` (`longctx.jsonl` has `prompt_tokens`, `completion_tokens` and `e2e_s` per request).
+
 ## Quality
 
 Measured 2026-12-18/19 (`nemochonk/run_suite.sh` from the worker, labels `NC-*`). Sampling as on the card (temperature 1.0, top_p 1.0,
@@ -342,5 +370,5 @@ What it means:
 - One run per speed cell (median of 3 inside); TP vs EP decode differs by ~2%, near the noise.
 - `VARIANT=S2` decode measured on two nodes 2026-12-19 (above). MTP draft lengths: swept 2026-12-19 (above);
   concurrency / aggregate throughput measured 2026-12-19 (above). GMU other than the recipe's 0.75 (it leaves ~19–20 GiB of the node outside vLLM), vision,
-  and a real 1M-token request at TP=2: not run yet. The recipe passed a 1,048,085-token needle on one Spark.
+  and a real 1M-token request at TP=2: not run yet (the 2026-12-19 retrieval sweep reached 742K tokens; 960K was stopped). The recipe passed a 1,048,085-token needle on one Spark.
 - The fork is a reference implementation ("not max brrrr") and the GB10 route is a two-day-old community patch.
