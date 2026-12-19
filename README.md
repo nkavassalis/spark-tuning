@@ -16,7 +16,7 @@ The cluster runs one model at a time. Each model has its own write-up:
 | `nvidia/GLM-5.3-Flash-FP4-Local` (QAD NVFP4 + MXFP8, all 288 experts), MTP K=3 | community b12x vLLM + `glmfp4/` (nvidia's 2-Spark recipe, text only) | [GLMFP4.md](GLMFP4.md) | benchmarked 2026-10-17, **removed from the nodes**: best LiveCodeBench here (55%), ties elsewhere, ~35–40% slower decode than Qwen FP4-Local; `glmfp4/setup_nodes.sh && DEFAULT_EFFORT=high SPEC_TOKENS=3 glmfp4/up.sh` to bring it back |
 | `Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw`, DSpark drafts | TensorFold native engine + [MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks](https://github.com/MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks) + `deepseek/` (no NFS) | [DEEPSEEK.md](DEEPSEEK.md) | measured 2026-10-28/29, **weights removed from the nodes** 2026-10-29: best LiveCodeBench here (76–79%), 4 streams max; `deepseek/setup_nodes.sh && deepseek/up.sh` to bring it back |
 | `RecursiveSI/flint-nvfp4-gguf` and `RecursiveSI/flint` (BF16), TP=1, one per node | vLLM nightly + `flint/` | [FLINT.md](FLINT.md) | measured 2026-10-29, **removed from the nodes**: NVFP4 beats Qwen FP4-Local on hard problems and prefills 2.4× faster; ties the Mac int4; `flint/setup_nodes.sh && flint/up.sh both` to bring it back |
-| `mistralai/NemoChonk-Nano-95B-A7B-Preview` (Mistral 5 Nano: MXFP4 experts, 1M context), MTP 3, TP=2 | Mistral's vLLM fork + [tonyd2wild/Mistral5-NemoChonk-Nano-DGX-Spark](https://github.com/tonyd2wild/Mistral5-NemoChonk-Nano-DGX-Spark) + `nemochonk/` | [NEMOCHONK.md](NEMOCHONK.md) | set up 2026-12-18, **serving for its evaluation** (API-key locked): 36–38 tok/s, KV 9.5M tokens; quality running |
+| `mistralai/NemoChonk-Nano-95B-A7B-Preview` (Mistral 5 Nano: MXFP4 experts, 1M context), MTP 3, TP=2 | Mistral's vLLM fork + [tonyd2wild/Mistral5-NemoChonk-Nano-DGX-Spark](https://github.com/tonyd2wild/Mistral5-NemoChonk-Nano-DGX-Spark) + `nemochonk/` | [NEMOCHONK.md](NEMOCHONK.md) | set up 2026-12-18, **serving since 2026-12-18** (API-key locked as of 2026-12-19): 36–38 tok/s, KV 9.5M tokens; LCB 73.8 / post-cutoff AtCoder 69.4, a tie with DeepSeek |
 
 Head-to-head speed and quality on this cluster: **[QWEN_VS_MIMO.md](QWEN_VS_MIMO.md)**. Short version: for
 single-user coding Qwen config C is 1.3–2.7× faster and at least as accurate. MiMo is ahead only on multimodal input
@@ -110,7 +110,7 @@ TP=1 LIVE=1 SPEC_TOKENS=2 fp4local/up.sh   # optional: same model on the head al
 glmfp4/setup_nodes.sh && DEFAULT_EFFORT=high SPEC_TOKENS=3 glmfp4/up.sh   # nvidia GLM FP4-Local (on neither node, 2026-11-03); glmfp4/down.sh --fp4local
 deepseek/setup_nodes.sh && deepseek/up.sh   # DeepSeek-V4.1-Flash-1017 EXL3 (weights removed 2026-10-29, ~400 GB to rebuild); deepseek/down.sh --fp4local
 flint/setup_nodes.sh && flint/up.sh both    # Recursive Flint NVFP4 (head) + BF16 (worker), TP=1 (removed 2026-10-29); flint/down.sh --fp4local
-nemochonk/setup_nodes.sh && nemochonk/up.sh   # Mistral 5 Nano TP=2, 1M context (serving for its evaluation since 2026-12-18); nemochonk/down.sh --fp4local
+nemochonk/setup_nodes.sh && nemochonk/up.sh   # Mistral 5 Nano TP=2, 1M context (serving since 2026-12-18; the user's call 2026-12-19 is to keep it); nemochonk/down.sh --fp4local
 
 MiMo is **on neither node** (removed 2026-10-07, reinstalled 2026-10-23 and 2026-10-24, removed from the head 2026-10-25 and from
 the worker 2026-11-03). `setup_nodes.sh` re-downloads it on the head and rsyncs it to the worker.

@@ -169,6 +169,7 @@ All at a 32K budget, T=0.6 unless noted, with Qwen FP4-Local `medium` for refere
 | Flint NVFP4 (one Spark) | 63.8 | 68.7 | 92.1 | 80.7 | 92.4 | 82 / 39 | **340** | **6,866** |
 | Flint BF16 (one Spark) | 68.8 | 80.0 on the first 55 only | 93.3 | — | — | 34 / 23 | 135 | 3,940 |
 | Flint int4 (Mac mini, `rec`) | 71.2 | 68.0 | 91.5 | 79.1 | — | 114–120 / 26–31 | 1 stream | ~600 |
+| Mistral 5 Nano `high`, T=1.0 (TP=2, 2026-12-18/19; [NEMOCHONK.md](NEMOCHONK.md#quality)) | 73.8 | 69.4 | 94.5 | 78.3 (`low`) | **99.3** (`low`) | 36–38 (1K/32K) | not run | ~3,700 |
 
 - **On hard problems DeepSeek and Flint both beat Qwen**, and tie each other on the post-cutoff set (DeepSeek vs Flint NVFP4
   6 / 4, p=0.75). Every Qwen gap is p ≤ 0.013.

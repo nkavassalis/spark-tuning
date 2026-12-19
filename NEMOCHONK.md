@@ -5,8 +5,12 @@
 parallelism if that works and is faster, at its full 1M context. How much KV does that leave? No re-quantization (user's call):
 the checkpoint's own weights only.
 
-**Status 2026-12-18:** serving at TP=2 (`VARIANT=stock`, MTP 3, 1,048,576 context) with the benchmark API key while the quality
-suite runs on the worker. Not the live model for pi; current state lives in AGENTS.md Purpose.
+**Status 2026-12-19:** serving at TP=2 on both nodes (`VARIANT=stock`, MTP 3, 1,048,576 context), still with the benchmark API key. The quality
+suite finished on 2026-12-19, and the user's call is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
+
+**Verdict (2026-12-19):** the best hard-problem coder on the cluster other than DeepSeek, and a statistical tie with it: LiveCodeBench
+73.8%, post-cutoff AtCoder 69.4%, both beating Qwen FP4-Local at p<0.0001. It ties Qwen on HumanEval+, MBPP+ and GSM8K and leads on long
+context. The cost is speed: 36–38 tok/s decode against Qwen's ~50–63, with reasoning that can't be switched off. ([Quality](#quality))
 
 ## Summary
 
@@ -99,9 +103,50 @@ Files: `results/nemochonk/nemochonk-{tp2,ep2}-stock-mtp3-bench_decode-{low,high}
 
 ## Quality
 
-Running (2026-12-18, `nemochonk/run_suite.sh`, labels `NC-*`): HumanEval+ and LiveCodeBench-80 at effort `high`; HumanEval+,
-MBPP+, GSM8K and long context at effort `low`; post-cutoff AtCoder 147 at `high`; time to solve at C=1. Card sampling
-(1.0 / 1.0 / `min_p` 0.005), 32K budget, concurrency 8, same data and sandbox as every model here. Results go here when done.
+Measured 2026-12-18/19 (`nemochonk/run_suite.sh` from the worker, labels `NC-*`). Sampling as on the card (temperature 1.0, top_p 1.0,
+`min_p` 0.005), 32K token budget, concurrency 8 (1 for time to solve). Data, seeds and sandbox are the same as for every other model here.
+The server ran with the API key: on 2026-12-18 a LAN client's 427 requests (421 model listings, 6 chats) all got 401.
+Mistral can't switch reasoning off, so the rows other models ran with thinking off ran here at effort `low`.
+Result folders: `results/quality/{NC-high,NC-low,NC-atc-high,TTS32-nc-high}`.
+
+| Test | Mistral 5 Nano | Qwen FP4-Local | best other model on the cluster |
+|---|---|---|---|
+| **LiveCodeBench (80)**, `high` | **73.8** (14 at the 32K cap) | 51.2 `medium` / 48.8 `xhigh` (32K) | DeepSeek 76.2 / 78.8 (T=0.6 / 1.0) |
+| **post-cutoff AtCoder (147)**, `high`, sample tests | **69.4** (42 at the cap) | 53.7 / 53.1 | DeepSeek 70.1, Flint NVFP4 68.7 |
+| HumanEval+ (164), `high` / `low` | 94.5 / 93.9 (base 98.2 / 97.6) | 95.7 `medium`, 94.5 off | |
+| MBPP+ (378), `low` | 78.3 (base 96.3) | 79.9 off | Flint NVFP4 80.7 |
+| GSM8K (1319), `low` | 96.8 | 96.4 off (1,024 tokens) | |
+| Long context 64K/128K (144), `low` | **99.3** (143/144; mean prompt 96,290 tokens) | 97.2 off | |
+
+Paired on the same problems (problems only Mistral solved / problems only the other model solved, two-sided sign test):
+
+| | LCB 80 | AtCoder 147 |
+|---|---|---|
+| vs Qwen FP4-Local `medium` | 18 / 0, **p<0.0001** | 24 / 1, **p<0.0001** |
+| vs Qwen FP4-Local `xhigh` | 20 / 0, **p<0.0001** | 26 / 2, **p<0.0001** |
+| vs MiMo, thinking on, T=1.0 | 12 / 0, p=0.0005 | not run |
+| vs GLM FP4-Local `high`, T=1.0 | 14 / 2, p=0.004 | not run |
+| vs Flint NVFP4 | 11 / 3, p=0.057 | 11 / 10, p=1.0 |
+| vs DeepSeek, T=0.6 / T=1.0 | 4 / 6, p=0.75 / 0 / 4, p=0.13 | 5 / 6, p=1.0 |
+
+Time to solve at 32K, concurrency 1 (`TTS32-nc-high`, effort `high`, card sampling; the other rows are T=0.6, from COMPARISON.md):
+
+| Model | HE+ solved / 41 | s per problem | LCB solved / 10 | s per problem | at the cap / 10 | mean tokens (LCB) |
+|---|---|---|---|---|---|---|
+| **Mistral 5 Nano** `high` | **39** | 32.0 | **5** | 591 | 4 | 22,218 |
+| Qwen FP4-Local `medium` | 36 | 14.3 | 1 | 564 | 9 | 30,471 |
+| GLM FP4-Local `high` | 37 | 9.0 | 3 | 628 | 6 | 21,925 |
+| MiMo, thinking on | 37 | 22.1 | 1 | 717 | 8 | 27,173 |
+| DeepSeek `high` | 39 | 18.7 | 6 | 287 | — | 22,806 |
+
+What it means:
+- **On hard problems it ties DeepSeek and Flint and beats everything else.** On the post-cutoff AtCoder set, which is newer than every
+  model here, it is 16 points above Qwen FP4-Local. That gap can't come from memorised problems.
+- **On easy code, math and long context it ties Qwen.** It leads on long context (99.3 vs 97.2, not tested for significance).
+- **The cost is time.** At about 37 tok/s with reasoning that can't be switched off, an easy HumanEval+ problem takes 32 s against
+  14 s for Qwen `medium` and 19 s for DeepSeek. On hard problems it spends about the same time as Qwen but solves 5 of 10 instead of 1.
+- **The 32K cap still binds:** 14/80 LCB and 42/147 AtCoder answers stopped at it, so a larger budget may add more.
+- One run per cell, at the card's temperature 1.0. Temperature 0.6 and effort `max` were not tried.
 
 ## Not measured / caveats
 
