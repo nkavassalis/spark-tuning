@@ -1,0 +1,75 @@
+{
+ "date": "2026-12-19",
+ "what": "Mistral 5 Nano indexer scoring: Triton over the 4 real heads (patch_indexer_heads.py, INDEXER_HEADS=4) vs DeepGEMM sm120_fp8_mqa_logits over 32 padded heads; S2 + 2 drafts + pruned draft head, TP=2, API key on, one request at a time, max_tokens 1, after a warm-up request",
+ "kernel_microbench_536rows_x_250k_keys_ms": {
+  "deepgemm_32_heads": 6.79,
+  "triton_4_heads_first_try": 4.52,
+  "triton_4_heads_tuned_BM32_BN128_w4": 3.27,
+  "output_write_floor_at_273GBs": 1.96
+ },
+ "unit_test_rel_diff_vs_deepgemm": {
+  "fp32": "<=1.9e-15",
+  "bf16": "<=1.3e-10",
+  "layouts": [
+   "causal",
+   "packed",
+   "offset"
+  ],
+  "bound": 0.001
+ },
+ "live_check_real_prompt": {
+  "calls_per_rank": 60,
+  "max_rel_diff": 9.33e-15,
+  "keys_up_to": 38720,
+  "max_abs_weight_dropped_heads": 0
+ },
+ "cold_prefill_s": {
+  "28275_tokens": {
+   "deepgemm": [
+    7.07,
+    7.06,
+    7.18
+   ],
+   "triton": [
+    7.16,
+    7.11
+   ]
+  },
+  "56590_tokens": {
+   "deepgemm": [
+    14.54,
+    14.56
+   ],
+   "triton": [
+    14.48,
+    14.37
+   ]
+  },
+  "249248_tokens": {
+   "deepgemm": 82.68,
+   "deepgemm_first_after_boot_discarded": 90.42,
+   "triton": 75.26
+  },
+  "499647_tokens": {
+   "deepgemm": 222.05,
+   "triton": 187.06
+  }
+ },
+ "decode_1k_T0_tok_s": {
+  "triton_patch": {
+   "code": 54.4,
+   "code_ts": 51.1,
+   "edit": 62.4
+  },
+  "before": {
+   "code": 52.2,
+   "code_ts": 57.5,
+   "edit": 57.4
+  }
+ },
+ "longctx_64k_128k": {
+  "triton_patch": "142/144 (NC-low-idx4)",
+  "before": "142/144 (NC-low-dv32k)",
+  "pairs": "1 / 1"
+ }
+}

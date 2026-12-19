@@ -4,10 +4,11 @@
 # headless rank 1, and waits for the API. The multi-node flags go to `vllm serve` as start.sh's extra arguments.
 #   nemochonk/up.sh                    # TP=2, VARIANT=S2, MTP 2 drafts over the pruned 32K draft vocabulary (2026-12-19), 1M context
 #   DRAFT_VOCAB= nemochonk/up.sh       # full 262,144-token draft head (DRAFT_VOCAB=<list.json> picks another list; patch_draft_vocab.py)
+#   INDEXER_HEADS= nemochonk/up.sh     # indexer scoring on DeepGEMM over 32 padded heads (default since 2026-12-19: Triton over the 4 real ones)
 #   PROFILE=1 nemochonk/up.sh          # + vLLM's torch profiler on both nodes (POST /start_profile, /stop_profile; traces in ~/nemochonk/prof)
 #   EP=1 nemochonk/up.sh               # TP=2 + --enable-expert-parallel (the fork has not validated EP; measured here)
 #   VARIANT=stock nemochonk/up.sh      # same weights, FP8 trunk on FlashInfer CUTLASS (S2 runs it on b12x: +13-14% decode, NEMOCHONK.md)
-# Knobs (env): VARIANT (stock|S2; the recipe's re-quantizing variants are refused), EP (0), MTP (1), MTP_TOKENS (2; 2026-12-19 sweep, NEMOCHONK.md), DRAFT_VOCAB (the 32K list),
+# Knobs (env): VARIANT (stock|S2; the recipe's re-quantizing variants are refused), EP (0), MTP (1), MTP_TOKENS (2; 2026-12-19 sweep, NEMOCHONK.md), DRAFT_VOCAB (the 32K list), INDEXER_HEADS (4) / INDEXER_CHECK (unset),
 #   MAXLEN (1048576), MAXSEQS (16), MAXBATCHED (8192), GMU (0.75), all passed to the recipe's start.sh.
 # If API_KEY is set (cluster.env), the head serves with --api-key (benchmark lock-out). LIVE=1 serves without it.
 # While waiting for the API, the server is stopped if a node's MemAvailable falls below 2 GiB (the overcommit that hung the
@@ -19,6 +20,7 @@ case $VARIANT in stock|S2) ;; *) echo "VARIANT=$VARIANT re-quantizes the weights
 KNOBS="VARIANT=$VARIANT MTP=${MTP:-1} MTP_TOKENS=${MTP_TOKENS:-2} MAXLEN=${MAXLEN:-1048576} MAXSEQS=${MAXSEQS:-16} MAXBATCHED=${MAXBATCHED:-8192} GMU=${GMU:-0.75} PORT=$PORT"
 EPARG=""; [ "$EP" = 1 ] && EPARG="--enable-expert-parallel"
 # Dotted keys, not JSON: start.sh re-splits its arguments through bash -c, which would strip JSON's quotes.
+INDEXER_HEADS=${INDEXER_HEADS-4}   # unset = 4 (Mistral 5 Nano's real indexer heads, 2026-12-19); set but empty = DeepGEMM over 32 padded
 DRAFT_VOCAB=${DRAFT_VOCAB-$ROOT/results/nemochonk/draft-vocab-32k.json}   # unset = the 32K list; set but empty = full head
 [ -z "${DRAFT_VOCAB:-}" ] || [ -f "$DRAFT_VOCAB" ] || { echo "DRAFT_VOCAB=$DRAFT_VOCAB: no such file"; exit 1; }
 PROFARG=""; [ "${PROFILE:-0}" = 1 ] && PROFARG="--profiler-config.profiler torch --profiler-config.torch_profiler_dir /work/prof \
@@ -34,6 +36,9 @@ for n in "$HEAD" "$WORKER"; do
   if [ -n "${DRAFT_VOCAB:-}" ]; then   # pruned draft head: the token list on the node, the fork patched (idempotent)
     on "$n" "mkdir -p ~/$NEMO_HOME/draft_vocab && cat > ~/$NEMO_HOME/draft_vocab/$(basename "$DRAFT_VOCAB")" < "$DRAFT_VOCAB"
     on "$n" "docker exec -i $CNAME python3 -" < "$ROOT/nemochonk/patch_draft_vocab.py"
+  fi
+  if [ -n "${INDEXER_HEADS:-}" ]; then   # small-head indexer scoring (patch_indexer_heads.py; a no-op without the env var)
+    on "$n" "docker exec -i $CNAME python3 -" < "$ROOT/nemochonk/patch_indexer_heads.py"
   fi
 done
 for n in "$WORKER" "$HEAD"; do drop_caches "$n"; done
