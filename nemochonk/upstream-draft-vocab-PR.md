@@ -1,9 +1,7 @@
-# Draft PR for mistral/Mistral5-NemoChonk-Preview: `draft_vocab_file`
+# PR to mistral/Mistral5-NemoChonk-Preview: `draft_vocab_file`
 
-Branch: `nkavassalis/Mistral5-NemoChonk-Preview:draft-vocab-head` (one commit on `16916ca`). **Not opened.** The fork's
-contribution policy bans pure agent PRs: the submitter must review every changed line, run the tests and defend the change,
-and add the DCO `Signed-off-by:` themselves (`git commit --amend -s`). Before opening it: run their `pr-checklist` skill and
-`pre-commit run`. Ruff 0.17.2 check/format and typos were run on the changed files and pass. Then paste the body below.
+**Posted 2026-12-19 by the user as [mistral/Mistral5-NemoChonk-Preview#33](https://github.com/mistral/Mistral5-NemoChonk-Preview/pull/33)**
+(branch `nkavassalis/Mistral5-NemoChonk-Preview:draft-vocab-head`, one signed-off commit on `16916ca`). Body as submitted below.
 
 ---
 

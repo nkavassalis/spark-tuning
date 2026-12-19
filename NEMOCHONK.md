@@ -254,7 +254,7 @@ Files: `results/nemochonk/draft-vocab-32k.json` (the list), `draft-vocab-coverag
 `draft-vocab-tp2-coverage-2026-12-19.json`, `draft-vocab-corpus-2026-12-19.jsonl` (the generations),
 `nemochonk-tp2-S2-mtp{2,3}-dv32k-sweep-2026-12-19.json`, `nemochonk-greedy-identity-2026-12-19.json`,
 `results/quality/NC-{high,low}-dv32k/`. The same change as an upstream option (`draft_vocab_file` in the speculative config) is
-drafted for Mistral's fork; the PR body is `nemochonk/upstream-draft-vocab-PR.md`.
+open as [mistral/Mistral5-NemoChonk-Preview#33](https://github.com/mistral/Mistral5-NemoChonk-Preview/pull/33) (2026-12-19, submitted by the user; body: `nemochonk/upstream-draft-vocab-PR.md`).
 
 ### Prefill and aggregate throughput, S2 + pruned head (2026-12-19)
 
