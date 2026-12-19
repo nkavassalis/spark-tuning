@@ -5,7 +5,7 @@
 parallelism if that works and is faster, at its full 1M context. How much KV does that leave? No re-quantization (user's call):
 the checkpoint's own weights only.
 
-**Status 2026-12-19:** serving at TP=2 on both nodes (`VARIANT=stock`, MTP 3, 1,048,576 context), on 2026-12-19 opened to pi (`LIVE=1`), then locked again with the API key for the speed research; pi config
+**Status 2026-12-19:** serving at TP=2 on both nodes (`VARIANT=stock`, MTP 3 until the 2026-12-19 draft sweep, 2 from the next launch, 1,048,576 context), on 2026-12-19 opened to pi (`LIVE=1`), then locked again with the API key for the speed research; pi config
 (`pi/models.json.example`, provider `mistral`). The quality suite finished on 2026-12-19, and the user's call is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
 
 **Verdict (2026-12-19):** the best hard-problem coder on the cluster other than DeepSeek, and a statistical tie with it: LiveCodeBench
@@ -101,6 +101,31 @@ discarded. Warm re-sends recompute 115 / 270 tokens and return in ~0.5 s on both
 Files: `results/nemochonk/nemochonk-{tp2,ep2}-stock-mtp3-bench_decode-{low,high}-2026-12-18.json`,
 `results/nemochonk/nemochonk-{tp2,ep2}-stock-prefix-*-2026-12-18.json`.
 
+### MTP draft length (2026-12-19)
+
+`nemochonk/sweep_mtp.sh`: one relaunch per draft length (`MTP_TOKENS`), `VARIANT=stock`, TP=2, API key locked, effort `high`,
+the six cells above at T=0 and T=0.6, median of 3, `num_requests_running` 0 before and after every bench. Engine steps/s =
+tok/s ÷ mean accepted length (accepted drafts + 1); ms per step is its inverse (mean over the six cells).
+
+| Drafts | tok/s T=0 | tok/s T=0.6 | accepted length (T=0 / 0.6) | engine steps/s | ms per step | KV pool |
+|---|---|---|---|---|---|---|
+| 1 | **39.7** | **38.8** | 1.66 / 1.62 | 24.0 | 41.7 | 9.68M |
+| 2 | **39.8** | **38.7** | 1.99 / 1.94 | 20.0 | 50.1 | 9.56M |
+| 3 (recipe default) | 38.2 | 36.4 | 2.19 / 2.08 | 17.4 | 57.4 | 9.49M |
+| 4 | 34.3 | 33.2 | 2.21 / 2.13 | 15.6 | 64.3 | 9.32M |
+
+- **1 and 2 drafts tie and beat 3 by 4–6%; 4 is 10% slower.** Per cell, 2 drafts wins the high-acceptance `edit` cells
+  (45.3 vs 41.9 tok/s at 1K, T=0), and 1 draft wins the others by a little. `nemochonk/up.sh` now defaults to `MTP_TOKENS=2`.
+  Speculative decoding verifies every draft against the full model, so the draft length doesn't change outputs beyond the usual sampling noise.
+- **Each extra draft costs ~7.5 ms of step time** (41.7 → 50.1 → 57.4 → 64.3 ms), on a base of ~34 ms for the full model's
+  verify pass. Drafts 3 and 4 add little: draft 3 is accepted ~15% of the time and draft 4 adds 0.02 tokens per step. A draft is one MTP layer plus
+  the 262,144-entry output head, so 7.5 ms per draft is a lot for one layer: profiling it is the next step.
+- The step-time pattern sets the ceiling for draft tuning: at 34 ms the verify pass alone allows at most ~29 steps/s.
+- One run per length. The K=3 rerun came in at 36.4 tok/s at T=0.6, against 37.6 on 2026-12-18 in the same cells, which gives the noise
+  (~3%). T=1.0, the card's sampling and what pi sends, was not swept; lower acceptance there would favour fewer drafts.
+
+Files: `results/nemochonk/nemochonk-tp2-stock-mtp{1,2,3,4}-sweep-2026-12-19.json`.
+
 ## Quality
 
 Measured 2026-12-18/19 (`nemochonk/run_suite.sh` from the worker, labels `NC-*`). Sampling as on the card (temperature 1.0, top_p 1.0,
@@ -151,7 +176,7 @@ What it means:
 ## Not measured / caveats
 
 - One run per speed cell (median of 3 inside); TP vs EP decode differs by ~2%, near the noise.
-- `VARIANT=S2` not measured on two nodes (recipe, one Spark, MTP 3: 32.7 vs 29.3 tok/s, +12%, same weights). MTP draft lengths other than 3,
+- `VARIANT=S2` not measured on two nodes (recipe, one Spark, MTP 3: 32.7 vs 29.3 tok/s, +12%, same weights). MTP draft lengths: swept 2026-12-19 (above);
   GMU other than the recipe's 0.75 (it leaves ~19–20 GiB of the node outside vLLM), concurrency / aggregate throughput, vision,
   and a real 1M-token request at TP=2: not run yet. The recipe passed a 1,048,085-token needle on one Spark.
 - The fork is a reference implementation ("not max brrrr") and the GB10 route is a two-day-old community patch.

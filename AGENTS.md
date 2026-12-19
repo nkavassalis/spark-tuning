@@ -37,7 +37,7 @@ Public notes, scripts and measured results from tuning LLM serving on a 2-node D
   prefills 2.4× faster; BF16 is too slow (34 tok/s). **Removed from both nodes** on 2026-10-29 (weights, cache, image);
   `flint/setup_nodes.sh && flint/up.sh both` rebuilds it (~103 GB). The user's plan (2026-10-29) is Flint on the Mac mini as a pi
   escalation model, in the private repo `pi-escalation`, not here.
-- Mistral 5 Nano Preview (`mistralai/NemoChonk-Nano-95B-A7B-Preview`: 95.2B / 6.7B active, MXFP4 experts, 1M context, MTP 3) on
+- Mistral 5 Nano Preview (`mistralai/NemoChonk-Nano-95B-A7B-Preview`: 95.2B / 6.7B active, MXFP4 experts, 1M context; MTP 2 drafts since 2026-12-19, 3 before) on
   Mistral's vLLM fork via tonyd2wild's GB10 recipe (pinned, unmodified): `NEMOCHONK.md`. Set up 2026-12-18 at TP=2 (plain TP beats
   TP+EP by ~2% decode, prefill a tie): 35.6–37.6 tok/s decode, ~3,700 tok/s cold prefill, **KV 9.4–9.5M tokens = 9× a full 1M
   request** (one KV head, so each node holds the whole cache). Checkpoint weights only (`VARIANT=stock`/`S2`; the recipe's
@@ -112,7 +112,7 @@ tell the user. Fixing it means scrubbing plus a history rewrite, and rotating an
 | `FLINT.md` | Recursive Flint NVFP4 / BF16 at TP=1 on one Spark each: setup, speed, quality vs the Mac int4, Qwen and DeepSeek |
 | `flint/lib.sh`, `setup_nodes.sh`, `up.sh [nvfp4\|bf16\|both]`, `down.sh [--fp4local\|--qwen]`, `run_suite.sh` | Flint on vLLM nightly (pinned digest), one variant per node; sha256-checked downloads in a memory-capped container; knobs `MAX_LEN`, `MAX_SEQS`, `GMU`, `CUDAGRAPH`; `API_KEY` lock-out; `run_suite.sh` is the quality suite run from the worker |
 | `NEMOCHONK.md` | Mistral 5 Nano Preview at TP=2: GB10 route (community recipe), the cross-node fused all-reduce fix, TP vs EP, KV at 1M context, speed, quality |
-| `nemochonk/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh [--fp4local\|--qwen]`, `run_suite.sh` | tonyd2wild's recipe (pinned `RECIPE_COMMIT`, unmodified) made two-node: `make_container` adds the RDMA device, NCCL env and `VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0`; `up.sh` passes the TP flags through the recipe's `start.sh` (knobs `VARIANT` stock/S2, `EP`, `MTP`, `MTP_TOKENS`, `MAXLEN`, `MAXSEQS`, `MAXBATCHED`, `GMU`, `LIVE`; `API_KEY` lock-out); `run_suite.sh` is the quality suite run from the worker |
+| `nemochonk/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh [--fp4local\|--qwen]`, `run_suite.sh`, `sweep_mtp.sh` | tonyd2wild's recipe (pinned `RECIPE_COMMIT`, unmodified) made two-node: `make_container` adds the RDMA device, NCCL env and `VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0`; `up.sh` passes the TP flags through the recipe's `start.sh` (knobs `VARIANT` stock/S2, `EP`, `MTP`, `MTP_TOKENS`, `MAXLEN`, `MAXSEQS`, `MAXBATCHED`, `GMU`, `LIVE`, `PROFILE`; `API_KEY` lock-out); `run_suite.sh` is the quality suite run from the worker; `sweep_mtp.sh` sweeps the MTP draft length |
 | `LICENSE` | MIT (2026-10-17); vendored `mimo/toolcap/` keeps its upstream MIT notice |
 | `results/` | raw outputs; `results/mimo/` for MiMo |
 

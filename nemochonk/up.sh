@@ -2,10 +2,11 @@
 # up.sh: switch the cluster to Mistral 5 Nano at TP=2 across both Sparks. Stops every other model (stop_other_models), drops
 # the page cache, starts the recipe's server (scripts/start.sh, unmodified) on the head as rank 0, then on the worker as a
 # headless rank 1, and waits for the API. The multi-node flags go to `vllm serve` as start.sh's extra arguments.
-#   nemochonk/up.sh                    # TP=2, VARIANT=stock, MTP 3, 1M context
+#   nemochonk/up.sh                    # TP=2, VARIANT=stock, MTP 2 drafts, 1M context
+#   PROFILE=1 nemochonk/up.sh          # + vLLM's torch profiler on both nodes (POST /start_profile, /stop_profile; traces in ~/nemochonk/prof)
 #   EP=1 nemochonk/up.sh               # TP=2 + --enable-expert-parallel (the fork has not validated EP; measured here)
 #   VARIANT=S2 nemochonk/up.sh         # same weights, MXFP8 trunk on b12x instead of FlashInfer CUTLASS
-# Knobs (env): VARIANT (stock|S2; the recipe's re-quantizing variants are refused), EP (0), MTP (1), MTP_TOKENS (3),
+# Knobs (env): VARIANT (stock|S2; the recipe's re-quantizing variants are refused), EP (0), MTP (1), MTP_TOKENS (2; 2026-12-19 sweep, NEMOCHONK.md),
 #   MAXLEN (1048576), MAXSEQS (16), MAXBATCHED (8192), GMU (0.75), all passed to the recipe's start.sh.
 # If API_KEY is set (cluster.env), the head serves with --api-key (benchmark lock-out). LIVE=1 serves without it.
 # While waiting for the API, the server is stopped if a node's MemAvailable falls below 2 GiB (the overcommit that hung the
@@ -14,8 +15,12 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 VARIANT=${VARIANT:-stock}; EP=${EP:-0}; LIVE=${LIVE:-0}
 case $VARIANT in stock|S2) ;; *) echo "VARIANT=$VARIANT re-quantizes the weights; only stock or S2 (lib.sh)"; exit 1 ;; esac
-KNOBS="VARIANT=$VARIANT MTP=${MTP:-1} MTP_TOKENS=${MTP_TOKENS:-3} MAXLEN=${MAXLEN:-1048576} MAXSEQS=${MAXSEQS:-16} MAXBATCHED=${MAXBATCHED:-8192} GMU=${GMU:-0.75} PORT=$PORT"
+KNOBS="VARIANT=$VARIANT MTP=${MTP:-1} MTP_TOKENS=${MTP_TOKENS:-2} MAXLEN=${MAXLEN:-1048576} MAXSEQS=${MAXSEQS:-16} MAXBATCHED=${MAXBATCHED:-8192} GMU=${GMU:-0.75} PORT=$PORT"
 EPARG=""; [ "$EP" = 1 ] && EPARG="--enable-expert-parallel"
+# Dotted keys, not JSON: start.sh re-splits its arguments through bash -c, which would strip JSON's quotes.
+PROFARG=""; [ "${PROFILE:-0}" = 1 ] && PROFARG="--profiler-config.profiler torch --profiler-config.torch_profiler_dir /work/prof \
+  --profiler-config.torch_profiler_with_stack false --profiler-config.warmup_iterations ${PROF_WARMUP:-10} \
+  --profiler-config.active_iterations ${PROF_ACTIVE:-30}"
 [ "$LIVE" = 1 ] && API_KEY=""
 
 . "$ROOT/scripts/models.sh"
@@ -27,7 +32,7 @@ done
 for n in "$WORKER" "$HEAD"; do drop_caches "$n"; done
 
 head_ip=$(link_ip "$HEAD")
-MN="--tensor-parallel-size 2 --nnodes 2 --master-addr $head_ip --master-port $MASTER_PORT $EPARG"
+MN="--tensor-parallel-size 2 --nnodes 2 --master-addr $head_ip --master-port $MASTER_PORT $EPARG $PROFARG"
 KEYARG=""; [ -n "${API_KEY:-}" ] && KEYARG="--api-key $API_KEY"
 echo "== head (rank 0): $KNOBS EP=$EP"
 on "$HEAD" "cd $RECIPE_DIR && $(recipe_env) $KNOBS WAIT=0 ./scripts/start.sh $MN --node-rank 0 $KEYARG" < /dev/null
