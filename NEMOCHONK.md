@@ -5,13 +5,14 @@
 parallelism if that works and is faster, at its full 1M context. How much KV does that leave? No re-quantization (user's call):
 the checkpoint's own weights only.
 
-**Status 2026-12-19:** serving at TP=2 on both nodes, `VARIANT=S2` with 2 MTP drafts since the 2026-12-19 speed work (below; stock
-with 3 drafts before that), 1,048,576 context, open to pi (`LIVE=1`, provider `mistral` in `pi/models.json.example`). The user's call
+**Status 2026-12-19:** serving at TP=2 on both nodes, `VARIANT=S2` with 2 MTP drafts over the pruned 32K draft vocabulary since the 2026-12-19 speed work (below: ~53–54 tok/s;
+stock with 3 drafts and the full draft head before that, ~37), 1,048,576 context, open to pi (`LIVE=1`, provider `mistral` in `pi/models.json.example`). The user's call
 (2026-12-19) is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
 
 **Verdict (2026-12-19):** the best hard-problem coder on the cluster other than DeepSeek, and a statistical tie with it: LiveCodeBench
 73.8%, post-cutoff AtCoder 69.4%, both beating Qwen FP4-Local at p<0.0001. It ties Qwen on HumanEval+, MBPP+ and GSM8K and leads on long
-context. The cost is speed: 36–38 tok/s decode against Qwen's ~50–63, with reasoning that can't be switched off. ([Quality](#quality))
+context. The cost is speed: 36–38 tok/s decode on the 2026-12-18 setup, ~53–54 after the 2026-12-19 speed work (S2, 2 drafts, pruned
+draft head, quality unchanged), against Qwen FP4-Local's ~50–63, with reasoning that can't be switched off. ([Quality](#quality))
 
 ## Summary
 
@@ -190,6 +191,105 @@ rerun on S2.
 
 Files: `results/nemochonk/nemochonk-tp2-S2-mtp2-sweep-2026-12-19.json`, `results/nemochonk/nemochonk-tp2-S2-mtp2-profile-2026-12-19.json`.
 
+### Pruned-vocabulary draft head (2026-12-19)
+
+The profile put ~4.6 ms of every draft pass in the BF16 output head: all 262,144 rows read for one argmax. The drafts only *propose*
+tokens; the full model verifies each with its own untouched head. So the draft can score a short list of likely tokens instead of all of them.
+The output distribution stays exactly the target's (standard speculative decoding with greedy drafts, the recipe's setting); a token
+missing from the list just can't be drafted at that position.
+
+- **The list** (`nemochonk/draft_vocab.py`): the model's own generations first (72 prompts at effort `high`, card sampling: AtCoder
+  statements, GSM8K, code edits over Python stdlib snippets, agent-style tasks; 285K tokens; even prompts train, odd prompts test),
+  then fill-up by frequency in 80 MB of code and prose (vLLM source and docs, Python stdlib, LiveCodeBench-80 statements), plus every
+  control and byte token. Share of held-out generated tokens the list contains:
+
+  | Tokens kept | 16K | 24K | **32K** | 48K | 64K |
+  |---|---|---|---|---|---|
+  | generations + generic fill | 95.9% | 98.1% | **99.0%** | 99.5% | 99.6% |
+  | generations only (fill by id order) | 92.7% | | 94.8% | | 96.8% |
+  | first N ids (no data) | 76.3% | 81.6% | 84.7% | 89.6% | 92.4% |
+
+  The vocabulary rows are split between the nodes by id, and only ~9.9K of the upper half (the worker's) ever appear in this
+  English/code text, so the 32K list leaves 25,758 rows on the head and 7,010 on the worker. A per-node balanced list was tried and
+  loses coverage (97.9% at 32K): the upper half has nothing more to give.
+- **The patch** (`nemochonk/patch_draft_vocab.py`, applied by `DRAFT_VOCAB=<list> nemochonk/up.sh`): one new module and one hook line
+  in the fork's speculator. After the drafter loads, its `compute_logits` is replaced on that module instance: each rank multiplies
+  by a contiguous copy of its kept rows, writes them into a -inf logits shard, and runs the normal TP gather. It's CUDA-graph safe,
+  costs ~160 MB per node, and is a no-op without the variable. A CPU unit test checked that the argmax equals the full head's argmax masked to the list,
+  on both shards. The recipe's own patches to the fork are untouched (`--revert` removes only ours).
+
+Speed (same bench as above, `VARIANT=S2`, API key locked):
+
+| Draft head | drafts | tok/s T=0 | tok/s T=0.6 | accepted length | ms per step |
+|---|---|---|---|---|---|
+| full (262,144) | 2 | 44.8 | 44.1 | 1.98 / 1.95 | 44.1 |
+| **pruned, 32K** | **2** | **54.0** | **52.8** | 1.99 / 1.95 | **36.8** |
+| pruned, 32K | 3 | 52.7 | 51.8 | 2.12 / 2.07 | 40.3 |
+
+**+20% decode with acceptance unchanged**: the step loses 7.3 ms, which is the two draft head passes minus the small list.
+Against the 2026-12-18 setup (stock, 3 drafts, full head: 37.6 tok/s at T=0.6) it is +40%. 2 drafts stay best.
+
+**Output check.** Greedy (T=0) outputs on 24 held-out prompts can't show bit-identity here: two runs of the *same* unpatched server
+agree on only 4 of 24 (first divergence at a median of ~270 characters), stock 3 drafts vs 2 also 4 of 24, and the pruned head
+vs full 3 of 24 (~300). Different drafts change which tokens share the verify batch, and with it MoE routing and kernel
+tiling, so near-tied argmaxes flip. That noise is the same size with and without the patch. Quality is therefore checked like
+S2's, with the partial suite:
+
+Quality (2026-12-19, `nemochonk/run_suite.sh` steps 1–3, labels `NC-high-dv32k` / `NC-low-dv32k`, same settings as the S2 rerun).
+Pairs are problems only the pruned head solved / only the full head solved, two-sided sign test:
+
+| Test | **pruned 32K** | S2, full head | stock, full head | pruned vs S2 | pruned vs stock |
+|---|---|---|---|---|---|
+| LiveCodeBench 80, `high` | **72.5** | 73.8 | 73.8 | 1 / 2, p=1.0 | 2 / 3, p=1.0 |
+| HumanEval+, `high` | **95.1** | 94.5 | 94.5 | 1 / 0, p=1.0 | 2 / 1, p=1.0 |
+| HumanEval+, `low` | **92.7** | 93.3 | 93.9 | 3 / 4, p=1.0 | 2 / 4, p=0.69 |
+| MBPP+, `low` | **78.6** | 79.1 | 78.3 | 10 / 12, p=0.83 | 15 / 14, p=1.0 |
+| Long context 64K/128K, `low` | **98.6** (142/144) | 99.3 | 99.3 | 0 / 1, p=1.0 | 0 / 1, p=1.0 |
+
+**No measurable quality change**: every difference is a problem or two each way, the size of the run-to-run noise above.
+That is what the mechanism predicts (the target still verifies every token against its full head), so
+**`nemochonk/up.sh` uses the 32K list by default since 2026-12-19** (`DRAFT_VOCAB=` serves the full head).
+
+Files: `results/nemochonk/draft-vocab-32k.json` (the list), `draft-vocab-coverage-2026-12-19.json`,
+`draft-vocab-tp2-coverage-2026-12-19.json`, `draft-vocab-corpus-2026-12-19.jsonl` (the generations),
+`nemochonk-tp2-S2-mtp{2,3}-dv32k-sweep-2026-12-19.json`, `nemochonk-greedy-identity-2026-12-19.json`,
+`results/quality/NC-{high,low}-dv32k/`. The same change as an upstream option (`draft_vocab_file` in the speculative config) is
+drafted for Mistral's fork; the PR body is `nemochonk/upstream-draft-vocab-PR.md`.
+
+### Prefill and aggregate throughput, S2 + pruned head (2026-12-19)
+
+Measured on the default setup of 2026-12-19 (S2, 2 drafts, pruned 32K draft head), API key on, `num_requests_running` 0 before
+and after each run.
+
+Cold prefill (`scripts/prefix_probe.py --steps cold,warm`, same prompts as on 2026-12-18, fresh seeds 31–34):
+
+| Prompt | 2026-12-19, S2 + pruned | 2026-12-18, stock |
+|---|---|---|
+| 28,275 tokens, cold | 7.07 / 7.06 s = **~4,000 tok/s** | 7.61 s = 3,716 tok/s |
+| 56,590 tokens, cold | 14.54 / 14.56 s = **~3,890 tok/s** | 15.50 s = 3,651 tok/s |
+| same prompt again (warm) | 0.41 s (32K), 0.49 s (64K); 115 / 270 tokens recomputed | 0.51–0.54 s |
+
++7% cold prefill. The pruned head plays no part in prefill, so this is S2's faster FP8 GEMMs.
+
+Concurrency (the MiMo recipe's `bench/mimobench.py`, as for every model in COMPARISON.md: 9 short prompts, 150–200 tokens out,
+T=0, run on the head; Mistral can't switch reasoning off, so requests send `reasoning_effort: low` instead of thinking off, and
+reasoning tokens count as output):
+
+| Streams | aggregate tok/s | per stream | mean TTFT | Qwen FP4-Local live (K=2), aggregate / per stream |
+|---|---|---|---|---|
+| 1 | 50.3 | 55.7 | 0.37 s | 57.6 / 63.9 |
+| 2 | 87.1 | 50.4 | 0.56 s | 87.9 / 51.2 |
+| 3 | 114.3 | 46.4 | 0.78 s | 115.6 / 45.4 |
+| 4 | 136.0 | 42.5 | 0.98 s | 141.2 / 41.4 |
+| 5 | 152.3 | 38.5 | 1.15 s | 158.0 / 36.8 |
+| 6 | **170.1** | 36.8 | 1.33 s | **187.5** / 36.6 |
+
+From 2 streams on Mistral is within 1–9% of Qwen FP4-Local's aggregate; Qwen's single-stream lead is the decode gap. The same
+script's own prefill check reads 4,036 / 4,047 tok/s at 18,866 / 37,693 tokens (its filler is sized for MiMo's tokenizer).
+
+Files: `results/nemochonk/nemochonk-tp2-S2-dv32k-prefix-32000-seed{31,32}-2026-12-19.json` and `-64000-seed{33,34}-`,
+`results/nemochonk/bench-nemochonk-tp2-S2-dv32k.{json,md}`. The Qwen column is DEEPSEEK.md's FP4-Local live run.
+
 ## Quality
 
 Measured 2026-12-18/19 (`nemochonk/run_suite.sh` from the worker, labels `NC-*`). Sampling as on the card (temperature 1.0, top_p 1.0,
@@ -241,6 +341,6 @@ What it means:
 
 - One run per speed cell (median of 3 inside); TP vs EP decode differs by ~2%, near the noise.
 - `VARIANT=S2` decode measured on two nodes 2026-12-19 (above). MTP draft lengths: swept 2026-12-19 (above);
-  GMU other than the recipe's 0.75 (it leaves ~19–20 GiB of the node outside vLLM), concurrency / aggregate throughput, vision,
+  concurrency / aggregate throughput measured 2026-12-19 (above). GMU other than the recipe's 0.75 (it leaves ~19–20 GiB of the node outside vLLM), vision,
   and a real 1M-token request at TP=2: not run yet. The recipe passed a 1,048,085-token needle on one Spark.
 - The fork is a reference implementation ("not max brrrr") and the GB10 route is a two-day-old community patch.

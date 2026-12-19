@@ -36,13 +36,15 @@ recipe_env() { echo "NEMO_HOME=\$HOME/$NEMO_HOME MODEL_DIR=\$HOME/$MODEL_DIR"; }
 #   VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0: the fork's fused all-reduce + wide-residual kernel (on by default for TP 2-8) shares
 #   memory through torch symmetric memory, which only works inside one machine ("Failed to send fd" across two Sparks,
 #   2026-12-18). 0 is the fork's own switch to the unfused NCCL all-reduce it falls back to when the fused path is unavailable.
+# DRAFT_VOCAB=<token-list JSON>: sets NEMO_DRAFT_VOCAB=/work/draft_vocab/<its name> for the pruned-vocabulary draft head
+# (nemochonk/patch_draft_vocab.py; up.sh copies the file and patches the fork; the patch is a no-op without the variable).
 make_container() {
   local n=$1 ip; ip=$(link_ip "$n")
   on "$n" "mkdir -p ~/$NEMO_HOME/logs ~/$NEMO_HOME/cache; docker rm -f $CNAME >/dev/null 2>&1 || true
     docker run -d --name $CNAME --gpus all --ipc=host --network host \
       --ulimit memlock=-1 --ulimit stack=67108864 --device /dev/infiniband \
       -v \$HOME/$NEMO_HOME:/work -v \$HOME/$MODEL_DIR:/model:ro -v \$HOME/$RECIPE_DIR:/recipe:ro \
-      -e HF_HOME=/work/hfcache -e HF_HUB_OFFLINE=1 -e VLLM_HOST_IP=$ip -e VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0 \
+      -e HF_HOME=/work/hfcache -e HF_HUB_OFFLINE=1 -e VLLM_HOST_IP=$ip -e VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0 ${DRAFT_VOCAB:+-e NEMO_DRAFT_VOCAB=/work/draft_vocab/$(basename "$DRAFT_VOCAB")} \
       -e NCCL_SOCKET_IFNAME=$IFACE -e GLOO_SOCKET_IFNAME=$IFACE -e NCCL_IB_HCA==$HCA -e NCCL_IB_GID_INDEX=3 \
       -e NCCL_NET=IB -e NCCL_IB_DISABLE=0 -e NCCL_IB_ROCE_VERSION_NUM=2 -e NCCL_CUMEM_ENABLE=0 \
       -e NCCL_NVLS_ENABLE=0 -e NCCL_IGNORE_CPU_AFFINITY=1 -e NCCL_DEBUG=WARN \

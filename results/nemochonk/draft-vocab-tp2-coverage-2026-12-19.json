@@ -1,0 +1,14 @@
+{
+ "train_tokens": 156257,
+ "test_tokens": 128254,
+ "coverage": {
+  "32768": {
+   "test": 0.97908,
+   "test_first_n_ids": 0.84712
+  },
+  "49152": {
+   "test": 0.99312,
+   "test_first_n_ids": 0.89565
+  }
+ }
+}
