@@ -1,0 +1,2 @@
+LCB pass@1 5/10 = 50.0% -> /out/lcb_tts_scored.json
+LCB subset wall 5912s, 591.2s/problem, mean tokens 22218

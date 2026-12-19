@@ -510,8 +510,36 @@ if that was the last `up.sh`. Logs: `journalctl --user -u spark-fp4local` on eac
 2026-11-03 left the cluster down until `LIVE=1 SPEC_TOKENS=2 fp4local/up.sh` was run by hand.
 
 Knobs: `SPEC_TOKENS` (default 4, nvidia's), `MAX_SEQS`, `MAX_BATCHED`, `GMU` (0.80; 0.84 with `LIVE=1`), `PLE_MEMORY`
-(`disk`; `device` with `LIVE=1`; also `ram`/`shared`). With `API_KEY` set in
+(`disk`; `device` with `LIVE=1`; also `ram`/`shared`), `TP` (2; 1 = head alone, worker left free, PLE on disk and GMU 0.80 even
+with `LIVE=1`), `KEEP` (non-model containers to leave running). With `API_KEY` set in
 `cluster.env`, `up.sh` locks the server and every client must send it.
+
+## Single node (TP=1) on the head, worker free (2026-11-16)
+
+An option, not the standard config (TP=2 is). Live this way since 2026-11-16, still on 2026-12-18 (user's call, to free the worker for
+other testing): `TP=1 LIVE=1 SPEC_TOKENS=2 fp4local/up.sh`. This is nvidia's validated single-Spark layout with their recipe values
+(PLE on disk, GMU 0.80). `LIVE=1` still means no key and the `qwen3.8-flash-next` alias, so pi works without changes. Keeping the
+PLE table in GPU memory would put all 50.6 GiB of it on one node (TP=2 splits it), so TP=1 doesn't do that.
+
+| | TP=2 live (2026-10-21, PLE in memory, GMU 0.84) | **TP=1, head only** (PLE on disk, GMU 0.80) |
+|---|---|---|
+| Boot to ready | ~12 min cold, ~5 min warm | 791 s (13.2 min, first boot: TP=1 compile cache empty) |
+| Weights in GPU memory | 49.67 GiB per node | 70.32 GiB |
+| KV pool | 4,540,197 tokens | **973,677 tokens** (3.71× a full 262K request) |
+| Lowest MemAvailable during boot (5 s samples) | 15.5 GiB (2026-10-16, disk PLE) | **5.7 GiB** (during compile) |
+| OS-available after boot | 8.5 / 12.2 GiB | 19 GiB head; worker 118 GiB (idle) |
+| Decode, thinking off, T=0, code / code_ts / edit at 1K and 32K (tok/s) | 64.3 (6-cell mean, but T=0.6 at 1K/128K) | **49.3** mean (47.0–50.8), prose 37.6–39.3 |
+| MTP acceptance (code cells, mean accepted length) | — | 2.47–2.76 |
+| Cold prefill 32K (tok/s) | 2,859 | **~4,740** (32,033 tokens in 6.76 s, 32,712 in 6.93 s) |
+
+Decode is roughly a quarter slower on one node. The decode rows use different cells, so treat that as approximate. Cold prefill is
+~1.65× faster, presumably because no TP all-reduce crosses the CX7 link per layer (not profiled). The KV pool is about a fifth of
+TP=2's: 973K tokens is still 3.7 full 262K contexts, plenty for one user, but several long pi agents at once could hit it. The
+5.7 GiB boot minimum stayed above `up.sh`'s 2 GiB kill threshold. The decode and prefill rows are a re-run on 2026-12-18 of the
+2026-11-16 measurement on the same server (same container, 4 weeks up, `num_requests_running` 0 before and after); the first run's
+file was lost with a local checkout, and it read within 0.6% (decode 49.6, prefill 4,746 / 4,734). Boot, weights, KV and memory rows
+are from the 2026-11-16 boot log. File: `results/fp4local/fp4local-tp1-k2-live-bench_decode-thinkoff-2026-12-18.json`. Not
+measured: thinking on, concurrency, 128K decode, quality (same weights and kernels, so not expected to differ, but not checked).
 
 ## Caveats / not measured
 
@@ -519,7 +547,8 @@ Knobs: `SPEC_TOKENS` (default 4, nvidia's), `MAX_SEQS`, `MAX_BATCHED`, `GMU` (0.
 - Effort study (2026-10-18): one run per level; time-to-solve subsets are 41 and 10 problems. The thinking-off time-to-solve run is
   greedy while the thinking runs sample (0.6 / 0.95 / 20), so its LCB 3/10 is not a like-for-like comparison.
 - TP=2 only, as asked. nvidia validated TP=1 on a single Spark; that wasn't run, so whether one Spark is enough for this
-  workload is unmeasured.
+  workload is unmeasured. Since 2026-11-16 `TP=1` runs it on the head alone too ("Single node (TP=1)" above), measured with
+  short thinking-off runs only.
 - nvidia's recipe was used as written for everything except TP and K (EP impossible, 8192 batch no gain, above). PLE in memory was
   measured and adopted on 2026-10-21 (above). Not tried: `PLE_MEMORY=ram`, `--performance-mode interactivity`.
 - Live since 2026-10-16 ~16:30 UTC with no Docker restart policy (same as config C): after a node reboot, run `LIVE=1 SPEC_TOKENS=2

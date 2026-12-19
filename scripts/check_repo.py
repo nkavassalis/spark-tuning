@@ -27,7 +27,7 @@ for up in glob.glob("*/up.sh"):
     s = open(up).read()
     if "docker run" not in s:
         continue
-    if 'scripts/models.sh"' not in s or not re.search(r"^stop_other_models\b", s, re.M):
+    if 'scripts/models.sh"' not in s or not re.search(r"^(\w+=\S* )*stop_other_models\b", s, re.M):
         bad(up, "starts a container but does not source scripts/models.sh and call stop_other_models")
     for name in re.findall(r"--name ([A-Za-z][\w.-]+)", s):
         if name not in known:

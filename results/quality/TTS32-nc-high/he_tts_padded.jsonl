@@ -1,0 +1,164 @@
+{"task_id": "HumanEval/0", "solution": "from typing import List\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    \"\"\"Check if any two numbers in the list are closer than the given threshold.\n\n    >>> has_close_elements([1.0, 2.0, 3.0], 0.5)\n    False\n    >>> has_close_elements([1.0, 2.8, 3.0, 4.0, 5.0, 2.0], 0.3)\n    True\n    \"\"\"\n    if len(numbers) < 2 or threshold <= 0:\n        return False\n\n    ordered = sorted(numbers)\n    return any(\n        current - previous < threshold\n        for previous, current in zip(ordered, ordered[1:])\n    )"}
+{"task_id": "HumanEval/4", "solution": "from typing import List\ndef mean_absolute_deviation(numbers: List[float]) -> float:\n    \"\"\"For a given list of input numbers, calculate Mean Absolute Deviation\n    around the mean of this dataset.\n    Mean Absolute Deviation is the average absolute difference between each\n    element and a centerpoint (mean in this case):\n    MAD = average | x - x_mean |\n\n    >>> mean_absolute_deviation([1.0, 2.0, 3.0, 4.0])\n    1.0\n    \"\"\"\n    if not numbers:\n        raise ValueError(\"numbers must not be empty\")\n\n    mean = sum(numbers) / len(numbers)\n    return sum(abs(number - mean) for number in numbers) / len(numbers)"}
+{"task_id": "HumanEval/8", "solution": "from typing import List, Tuple\ndef sum_product(numbers: List[int]) -> Tuple[int, int]:\n    \"\"\"Return the sum and product of all integers in a list.\n\n    The sum of an empty list is 0, and the product is 1.\n    >>> sum_product([])\n    (0, 1)\n    >>> sum_product([1, 2, 3, 4])\n    (10, 24)\n    \"\"\"\n    total = sum(numbers)\n    product = 1\n\n    for number in numbers:\n        product *= number\n\n    return total, product"}
+{"task_id": "HumanEval/12", "solution": "from typing import List, Optional\ndef longest(strings: List[str]) -> Optional[str]:\n    \"\"\"Return the longest string, or the first one in case of a tie.\n\n    Return None if the input list is empty.\n    \"\"\"\n    if not strings:\n        return None\n\n    result = strings[0]\n    for string in strings[1:]:\n        if len(string) > len(result):\n            result = string\n\n    return result"}
+{"task_id": "HumanEval/16", "solution": "def count_distinct_characters(string: str) -> int:\n    \"\"\"Given a string, find out how many distinct characters (regardless of case) does it consist of.\n\n    >>> count_distinct_characters('xyzXYZ')\n    3\n    >>> count_distinct_characters('Jerry')\n    4\n    \"\"\"\n    return len({char.casefold() for char in string})"}
+{"task_id": "HumanEval/20", "solution": "from typing import List, Tuple\ndef find_closest_elements(numbers: List[float]) -> Tuple[float, float]:\n    \"\"\"Return the closest pair of numbers, ordered from smaller to larger.\n\n    >>> find_closest_elements([1.0, 2.0, 3.0, 4.0, 5.0, 2.2])\n    (2.0, 2.2)\n    >>> find_closest_elements([1.0, 2.0, 3.0, 4.0, 5.0, 2.0])\n    (2.0, 2.0)\n    \"\"\"\n    if len(numbers) < 2:\n        raise ValueError(\"numbers must contain at least two values\")\n\n    ordered = sorted(numbers)\n    closest_pair = (ordered[0], ordered[1])\n    smallest_gap = ordered[1] - ordered[0]\n\n    # The closest pair in a sorted list must consist of adjacent elements.\n    for i in range(1, len(ordered) - 1):\n        gap = ordered[i + 1] - ordered[i]\n        if gap < smallest_gap:\n            smallest_gap = gap\n            closest_pair = (ordered[i], ordered[i + 1])\n\n    return closest_pair"}
+{"task_id": "HumanEval/24", "solution": "from math import isqrt\ndef largest_divisor(n: int) -> int:\n    \"\"\"Return the largest positive divisor of n that is smaller than n.\n\n    >>> largest_divisor(15)\n    5\n    >>> largest_divisor(13)\n    1\n    >>> largest_divisor(2)\n    1\n    \"\"\"\n    if n < 2:\n        raise ValueError(\"n must be an integer greater than 1\")\n\n    # The smallest divisor d >= 2 pairs with the largest proper divisor n // d.\n    for d in range(2, isqrt(n) + 1):\n        if n % d == 0:\n            return n // d\n\n    # If no divisor was found, n is prime.\n    return 1"}
+{"task_id": "HumanEval/28", "solution": "from typing import List\ndef concatenate(strings: List[str]) -> str:\n    \"\"\"Concatenate list of strings into a single string.\n\n    >>> concatenate([])\n    ''\n    >>> concatenate(['a', 'b', 'c'])\n    'abc'\n    \"\"\"\n    return \"\".join(strings)"}
+{"task_id": "HumanEval/32", "solution": "import doctest\ndef poly(xs: list, x: float):\n    \"\"\"Evaluate a polynomial at x using Horner's method.\"\"\"\n    value = 0.0\n    for coeff in reversed(xs):\n        value = value * x + coeff\n    return value\ndef find_zero(xs: list):\n    \"\"\"\n    Find one real zero of a polynomial whose coefficients are in xs.\n\n    The supplied polynomials have odd degree, so a real zero is guaranteed.\n    Bisection is used after bracketing a sign change.\n\n    >>> round(find_zero([1, 2]), 2)  # f(x) = 1 + 2x\n    -0.5\n    >>> round(find_zero([-6, 11, -6, 1]), 2)\n    # (x - 1) * (x - 2) * (x - 3) = -6 + 11x - 6x^2 + x^3\n    1.0\n    \"\"\"\n    coeffs = list(xs)\n    if not coeffs:\n        raise ValueError(\"xs must not be empty\")\n\n    # Remove zero high-order coefficients, if present.\n    while len(coeffs) > 1 and coeffs[-1] == 0:\n        coeffs.pop()\n\n    if len(coeffs) == 1:\n        if coeffs[0] == 0:\n            return 0.0\n        raise ValueError(\"A nonzero constant polynomial has no zero\")\n\n    # Start with a small interval so simple endpoint zeros, such as x=1 in\n    # the second doctest, are returned directly.\n    lo, hi = -1.0, 1.0\n    flo, fhi = poly(coeffs, lo), poly(coeffs, hi)\n\n    if flo == 0:\n        return lo\n    if fhi == 0:\n        return hi\n\n    # Expand the interval until the polynomial changes sign. This must\n    # eventually happen for the odd-degree polynomials accepted by the problem.\n    while not ((flo < 0 < fhi) or (fhi < 0 < flo)):\n        lo *= 2.0\n        hi *= 2.0\n        flo = poly(coeffs, lo)\n        fhi = poly(coeffs, hi)\n\n        if flo == 0:\n            return lo\n        if fhi == 0:\n            return hi\n\n    # Bisection preserves a root between lo and hi.\n    for _ in range(200):\n        mid = (lo + hi) / 2.0\n        if mid == lo or mid == hi:\n            break\n\n        fmid = poly(coeffs, mid)\n        if fmid == 0:\n            return mid\n\n        if (fmid < 0) == (flo < 0):\n            lo, flo = mid, fmid\n        else:\n            hi, fhi = mid, fmid\n\n    return (lo + hi) / 2.0"}
+{"task_id": "HumanEval/36", "solution": "def fizz_buzz(n: int) -> int:\n    \"\"\"Return the number of times the digit 7 appears in integers less than n\n    which are divisible by 11 or 13.\n\n    >>> fizz_buzz(50)\n    0\n    >>> fizz_buzz(78)\n    2\n    >>> fizz_buzz(79)\n    3\n    \"\"\"\n    total = 0\n\n    for value in range(1, n):\n        if value % 11 == 0 or value % 13 == 0:\n            total += str(value).count(\"7\")\n\n    return total"}
+{"task_id": "HumanEval/40", "solution": "def triples_sum_to_zero(l: list):\n    \"\"\"\n    triples_sum_to_zero takes a list of integers as an input.\n    it returns True if there are three distinct elements in the list that\n    sum to zero, and False otherwise.\n\n    >>> triples_sum_to_zero([1, 3, 5, 0])\n    False\n    >>> triples_sum_to_zero([1, 3, -2, 1])\n    True\n    >>> triples_sum_to_zero([1, 2, 3, 7])\n    False\n    >>> triples_sum_to_zero([2, 4, -5, 3, 9, 7])\n    True\n    >>> triples_sum_to_zero([1])\n    False\n    \"\"\"\n    # Sorting preserves duplicate values, allowing elements at different\n    # positions with the same value to be used as distinct elements.\n    numbers = sorted(l)\n    n = len(numbers)\n\n    for i in range(n - 2):\n        left, right = i + 1, n - 1\n        target = -numbers[i]\n\n        while left < right:\n            pair_sum = numbers[left] + numbers[right]\n\n            if pair_sum == target:\n                return True\n            elif pair_sum < target:\n                left += 1\n            else:\n                right -= 1\n\n    return False"}
+{"task_id": "HumanEval/44", "solution": "def change_base(x: int, base: int) -> str:\n    \"\"\"Change numerical base of input number x to base.\n    Return the string representation after the conversion.\n    Base numbers are less than 10.\n\n    >>> change_base(8, 3)\n    '22'\n    >>> change_base(8, 2)\n    '1000'\n    >>> change_base(7, 2)\n    '111'\n    \"\"\"\n    if not 2 <= base <= 9:\n        raise ValueError(\"base must be between 2 and 9\")\n\n    if x == 0:\n        return \"0\"\n\n    sign = \"-\" if x < 0 else \"\"\n    x = abs(x)\n    digits = []\n\n    while x:\n        x, remainder = divmod(x, base)\n        digits.append(str(remainder))\n\n    return sign + \"\".join(reversed(digits))"}
+{"task_id": "HumanEval/48", "solution": "import doctest\ndef is_palindrome(text: str) -> bool:\n    \"\"\"\n    Checks if given string is a palindrome\n\n    >>> is_palindrome('')\n    True\n    >>> is_palindrome('aba')\n    True\n    >>> is_palindrome('aaaaa')\n    True\n    >>> is_palindrome('zbcd')\n    False\n    \"\"\"\n    return text == text[::-1]"}
+{"task_id": "HumanEval/52", "solution": "def below_threshold(l: list, t: int):\n    \"\"\"Return True if all numbers in the list l are below threshold t.\n    >>> below_threshold([1, 2, 4, 10], 100)\n    True\n    >>> below_threshold([1, 20, 4, 10], 5)\n    False\n    \"\"\"\n    return all(number < t for number in l)"}
+{"task_id": "HumanEval/56", "solution": "def correct_bracketing(brackets: str) -> bool:\n    \"\"\"Return True if every '<' has a corresponding, properly ordered '>'.\n\n    >>> correct_bracketing(\"<\")\n    False\n    >>> correct_bracketing(\"<>\")\n    True\n    >>> correct_bracketing(\"<<><>>\")\n    True\n    >>> correct_bracketing(\"><<>\")\n    False\n    \"\"\"\n    balance = 0\n\n    for bracket in brackets:\n        if bracket == \"<\":\n            balance += 1\n        elif bracket == \">\":\n            balance -= 1\n            if balance < 0:\n                return False\n        else:\n            raise ValueError(f\"Invalid bracket character: {bracket!r}\")\n\n    return balance == 0"}
+{"task_id": "HumanEval/60", "solution": "def sum_to_n(n: int) -> int:\n    \"\"\"sum_to_n is a function that sums numbers from 1 to n.\n    >>> sum_to_n(30)\n    465\n    >>> sum_to_n(100)\n    5050\n    >>> sum_to_n(5)\n    15\n    >>> sum_to_n(10)\n    55\n    >>> sum_to_n(1)\n    1\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return n * (n + 1) // 2"}
+{"task_id": "HumanEval/64", "solution": "def vowels_count(s):\n    \"\"\"Write a function vowels_count which takes a string representing\n    a word as input and returns the number of vowels in the string.\n    Vowels in this case are 'a', 'e', 'i', 'o', 'u'. Here, 'y' is also a\n    vowel, but only when it is at the end of the given word.\n\n    Example:\n    >>> vowels_count(\"abcde\")\n    2\n    >>> vowels_count(\"ACEDY\")\n    3\n    \"\"\"\n    s = s.lower()\n    count = sum(char in \"aeiou\" for char in s)\n\n    if s.endswith(\"y\"):\n        count += 1\n\n    return count"}
+{"task_id": "HumanEval/68", "solution": "def pluck(arr):\n    \"\"\"\n    Return [smallest_even_value, index] for the smallest even node.\n    If multiple nodes have the smallest even value, return the first one.\n    Return [] if there are no even values or the array is empty.\n    \"\"\"\n    smallest_value = None\n    smallest_index = -1\n\n    for index, value in enumerate(arr):\n        if value % 2 == 0 and (\n            smallest_value is None or value < smallest_value\n        ):\n            smallest_value = value\n            smallest_index = index\n\n    if smallest_value is None:\n        return []\n\n    return [smallest_value, smallest_index]"}
+{"task_id": "HumanEval/72", "solution": "def will_it_fly(q, w):\n    \"\"\"\n    Return True if q is balanced (palindromic) and its total weight\n    is less than or equal to the maximum possible weight w.\n    \"\"\"\n    return q == q[::-1] and sum(q) <= w"}
+{"task_id": "HumanEval/76", "solution": "def is_simple_power(x, n):\n    \"\"\"Return True if x == n ** k for some nonnegative integer k.\"\"\"\n    if x == 1:\n        return True  # k = 0\n\n    if n == 0:\n        return x == 0\n\n    if n == 1:\n        return False\n\n    if n == -1:\n        return x == -1\n\n    if x == 0:\n        return False\n\n    # Repeatedly divide without using floating-point logarithms.\n    while x % n == 0:\n        x //= n\n\n    return x == 1"}
+{"task_id": "HumanEval/80", "solution": "def is_happy(s):\n    \"\"\"Return True if s has length at least 3 and every group of\n    3 consecutive letters contains three distinct letters.\n    \"\"\"\n    if len(s) < 3:\n        return False\n\n    return all(\n        len(set(s[i:i + 3])) == 3\n        for i in range(len(s) - 2)\n    )"}
+{"task_id": "HumanEval/84", "solution": "def solve(N):\n    \"\"\"Return the binary representation of the sum of N's decimal digits.\"\"\"\n    digit_sum = sum(int(digit) for digit in str(N))\n    return format(digit_sum, \"b\")"}
+{"task_id": "HumanEval/88", "solution": "def sort_array(array):\n    \"\"\"\n    Return a sorted copy of the given array without modifying it.\n\n    Sort in ascending order if the sum of the first and last values is odd,\n    and in descending order if that sum is even.\n    \"\"\"\n    if not array:\n        return []\n\n    reverse = (array[0] + array[-1]) % 2 == 0\n    return sorted(array, reverse=reverse)"}
+{"task_id": "HumanEval/92", "solution": "def any_int(x, y, z):\n    \"\"\"\n    Return True if all three inputs are integers and one of them is\n    equal to the sum of the other two. Otherwise, return False.\n    \"\"\"\n    values = (x, y, z)\n\n    # type(...) is int also excludes Boolean values.\n    if not all(type(value) is int for value in values):\n        return False\n\n    x, y, z = values\n    return x == y + z or y == x + z or z == x + y"}
+{"task_id": "HumanEval/96", "solution": "def count_up_to(n):\n    \"\"\"Return a list of all prime numbers strictly less than n.\"\"\"\n    if n < 2:\n        return []\n\n    # Sieve of Eratosthenes\n    is_prime = [True] * n\n    is_prime[0] = is_prime[1] = False\n\n    p = 2\n    while p * p < n:\n        if is_prime[p]:\n            for multiple in range(p * p, n, p):\n                is_prime[multiple] = False\n        p += 1\n\n    return [number for number in range(2, n) if is_prime[number]]"}
+{"task_id": "HumanEval/100", "solution": "def make_a_pile(n):\n    \"\"\"\n    Return a list of n levels, starting with n stones and increasing by 2\n    stones at each subsequent level.\n\n    >>> make_a_pile(3)\n    [3, 5, 7]\n    >>> make_a_pile(4)\n    [4, 6, 8, 10]\n    \"\"\"\n    if not isinstance(n, int) or isinstance(n, bool):\n        raise TypeError(\"n must be an integer\")\n    if n <= 0:\n        raise ValueError(\"n must be a positive integer\")\n\n    return [n + 2 * level for level in range(n)]"}
+{"task_id": "HumanEval/104", "solution": "def unique_digits(x):\n    \"\"\"Given a list of positive integers x, return a sorted list of all\n    elements that have no even digit.\n    \"\"\"\n    return sorted(\n        number for number in x\n        if all(digit in \"13579\" for digit in str(number))\n    )"}
+{"task_id": "HumanEval/108", "solution": "def _signed_digit_sum(number):\n    \"\"\"Return the sum of digits, making only the leading digit negative.\"\"\"\n    text = str(number)\n\n    if not text.startswith(\"-\"):\n        return sum(int(digit) for digit in text)\n\n    digits = text[1:]\n    return -int(digits[0]) + sum(int(digit) for digit in digits[1:])\ndef count_nums(arr):\n    \"\"\"\n    Write a function count_nums which takes an array of integers and returns\n    the number of elements which has a sum of digits > 0.\n    If a number is negative, then its first signed digit will be negative:\n    e.g. -123 has signed digits -1, 2, and 3.\n\n    >>> count_nums([]) == 0\n    True\n    >>> count_nums([-1, 11, -11]) == 1\n    True\n    >>> count_nums([1, 1, 2]) == 3\n    True\n    \"\"\"\n    return sum(_signed_digit_sum(number) > 0 for number in arr)"}
+{"task_id": "HumanEval/112", "solution": "def reverse_delete(s, c):\n    \"\"\"Delete all characters in s that occur in c, then check for a palindrome.\"\"\"\n    chars_to_delete = set(c)\n    result = \"\".join(char for char in s if char not in chars_to_delete)\n    return result, result == result[::-1]"}
+{"task_id": "HumanEval/116", "solution": "def sort_array(arr):\n    \"\"\"\n    Sort non-negative integers by the number of 1-bits in their binary\n    representation, breaking ties by their decimal value.\n    \"\"\"\n    return sorted(arr, key=lambda n: (bin(n).count(\"1\"), n))"}
+{"task_id": "HumanEval/120", "solution": "def maximum(arr, k):\n    \"\"\"\n    Return the k largest elements of arr in ascending order.\n    If k is 0, return an empty list.\n    \"\"\"\n    if k == 0:\n        return []\n\n    largest_first = sorted(arr, reverse=True)[:k]\n    return largest_first[::-1]"}
+{"task_id": "HumanEval/124", "solution": "import re\ndef valid_date(date):\n    \"\"\"Validate a date string in strict mm-dd-yyyy format.\"\"\"\n    if not isinstance(date, str):\n        return False\n\n    match = re.fullmatch(\n        r\"([0-9]{2})-([0-9]{2})-([0-9]{4})\",\n        date\n    )\n    if match is None:\n        return False\n\n    month = int(match.group(1))\n    day = int(match.group(2))\n\n    if not 1 <= month <= 12:\n        return False\n\n    # Maximum days for January through December; February allows up to 29.\n    max_days = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)\n\n    return 1 <= day <= max_days[month - 1]"}
+{"task_id": "HumanEval/128", "solution": "def prod_signs(arr):\n    \"\"\"\n    Return the sum of the magnitudes of the integers multiplied by the\n    product of all signs, where each sign is 1, -1, or 0.\n\n    Return None for an empty array.\n    \"\"\"\n    if not arr:\n        return None\n\n    magnitude_sum = 0\n    sign_product = 1\n\n    for num in arr:\n        magnitude_sum += abs(num)\n\n        if num == 0:\n            sign_product = 0\n        elif num < 0:\n            sign_product *= -1\n\n    return magnitude_sum * sign_product"}
+{"task_id": "HumanEval/132", "solution": "def is_nested(string):\n    \"\"\"\n    Return True if and only if the string contains a valid bracket\n    subsequence with at least one nested bracket pair.\n    \"\"\"\n    # A valid nested subsequence exists exactly when '[[]]' occurs as a\n    # subsequence: those four brackets themselves form '[[]]', and every\n    # valid nested bracket sequence must contain this pattern as a subsequence.\n    pattern = \"[[]]\"\n    matched = 0\n\n    for bracket in string:\n        if bracket == pattern[matched]:\n            matched += 1\n            if matched == len(pattern):\n                return True\n\n    return False"}
+{"task_id": "HumanEval/136", "solution": "def largest_smallest_integers(lst):\n    '''\n    Return a tuple (a, b), where a is the largest negative integer and\n    b is the smallest positive integer in the list. Use None when either\n    type of integer is absent.\n    '''\n    largest_negative = None\n    smallest_positive = None\n\n    for number in lst:\n        if number < 0:\n            if largest_negative is None or number > largest_negative:\n                largest_negative = number\n        elif number > 0:\n            if smallest_positive is None or number < smallest_positive:\n                smallest_positive = number\n\n    return largest_negative, smallest_positive"}
+{"task_id": "HumanEval/140", "solution": "import re\ndef fix_spaces(text):\n    \"\"\"\n    Replace runs of more than two consecutive spaces with a single hyphen.\n    Replace each remaining space with an underscore.\n    \"\"\"\n    return re.sub(r\" {3,}\", \"-\", text).replace(\" \", \"_\")"}
+{"task_id": "HumanEval/144", "solution": "def simplify(x, n):\n    \"\"\"Return True if the product of fractions x and n is a whole number.\"\"\"\n    x_numerator, x_denominator = map(int, x.split(\"/\"))\n    n_numerator, n_denominator = map(int, n.split(\"/\"))\n\n    numerator = x_numerator * n_numerator\n    denominator = x_denominator * n_denominator\n\n    return numerator % denominator == 0"}
+{"task_id": "HumanEval/148", "solution": "def bf(planet1, planet2):\n    \"\"\"Return the planets orbiting between planet1 and planet2.\"\"\"\n    planets = (\n        \"Mercury\",\n        \"Venus\",\n        \"Earth\",\n        \"Mars\",\n        \"Jupiter\",\n        \"Saturn\",\n        \"Uranus\",\n        \"Neptune\",\n    )\n\n    if planet1 not in planets or planet2 not in planets:\n        return ()\n\n    first, second = sorted((planets.index(planet1), planets.index(planet2)))\n    return planets[first + 1:second]"}
+{"task_id": "HumanEval/152", "solution": "def compare(game, guess):\n    \"\"\"Return the absolute difference between each score and its guess.\"\"\"\n    return [\n        abs(score - predicted)\n        for score, predicted in zip(game, guess)\n    ]"}
+{"task_id": "HumanEval/156", "solution": "def int_to_mini_roman(number):\n    \"\"\"\n    Convert an integer from 1 to 1000 into a lowercase Roman numeral.\n\n    >>> int_to_mini_roman(19)\n    'xix'\n    >>> int_to_mini_roman(152)\n    'clii'\n    >>> int_to_mini_roman(426)\n    'cdxxvi'\n    \"\"\"\n    if not isinstance(number, int) or isinstance(number, bool):\n        raise TypeError(\"number must be an integer\")\n    if not 1 <= number <= 1000:\n        raise ValueError(\"number must be between 1 and 1000\")\n\n    roman_values = (\n        (1000, \"m\"),\n        (900, \"cm\"),\n        (500, \"d\"),\n        (400, \"cd\"),\n        (100, \"c\"),\n        (90, \"xc\"),\n        (50, \"l\"),\n        (40, \"xl\"),\n        (10, \"x\"),\n        (9, \"ix\"),\n        (5, \"v\"),\n        (4, \"iv\"),\n        (1, \"i\"),\n    )\n\n    result = []\n    for value, numeral in roman_values:\n        count, number = divmod(number, value)\n        result.append(numeral * count)\n\n    return \"\".join(result)"}
+{"task_id": "HumanEval/160", "solution": "def do_algebra(operator, operand):\n    \"\"\"\n    Build an algebraic expression from operator and operand, then evaluate it\n    using standard operator precedence and associativity.\n    \"\"\"\n    # Interleave operands and operators: [operand, operator, operand, ...]\n    tokens = []\n    for i, value in enumerate(operand):\n        tokens.append(value)\n        if i < len(operator):\n            tokens.append(operator[i])\n\n    pos = 0\n\n    def primary():\n        nonlocal pos\n        value = tokens[pos]\n        pos += 1\n        return value\n\n    def power():\n        # Exponentiation has the highest precedence and is right-associative.\n        nonlocal pos\n        base = primary()\n        if pos < len(tokens) and tokens[pos] == \"**\":\n            pos += 1\n            return base ** power()\n        return base\n\n    def term():\n        # Multiplication and floor division are left-associative.\n        nonlocal pos\n        value = power()\n        while pos < len(tokens) and tokens[pos] in (\"*\", \"//\"):\n            op = tokens[pos]\n            pos += 1\n            right = power()\n            if op == \"*\":\n                value *= right\n            else:\n                value //= right\n        return value\n\n    def expression():\n        # Addition and subtraction have the lowest precedence.\n        nonlocal pos\n        value = term()\n        while pos < len(tokens) and tokens[pos] in (\"+\", \"-\"):\n            op = tokens[pos]\n            pos += 1\n            right = term()\n            if op == \"+\":\n                value += right\n            else:\n                value -= right\n        return value\n\n    return expression()"}
+{"task_id": "HumanEval/1", "solution": ""}
+{"task_id": "HumanEval/2", "solution": ""}
+{"task_id": "HumanEval/3", "solution": ""}
+{"task_id": "HumanEval/5", "solution": ""}
+{"task_id": "HumanEval/6", "solution": ""}
+{"task_id": "HumanEval/7", "solution": ""}
+{"task_id": "HumanEval/9", "solution": ""}
+{"task_id": "HumanEval/10", "solution": ""}
+{"task_id": "HumanEval/11", "solution": ""}
+{"task_id": "HumanEval/13", "solution": ""}
+{"task_id": "HumanEval/14", "solution": ""}
+{"task_id": "HumanEval/15", "solution": ""}
+{"task_id": "HumanEval/17", "solution": ""}
+{"task_id": "HumanEval/18", "solution": ""}
+{"task_id": "HumanEval/19", "solution": ""}
+{"task_id": "HumanEval/21", "solution": ""}
+{"task_id": "HumanEval/22", "solution": ""}
+{"task_id": "HumanEval/23", "solution": ""}
+{"task_id": "HumanEval/25", "solution": ""}
+{"task_id": "HumanEval/26", "solution": ""}
+{"task_id": "HumanEval/27", "solution": ""}
+{"task_id": "HumanEval/29", "solution": ""}
+{"task_id": "HumanEval/30", "solution": ""}
+{"task_id": "HumanEval/31", "solution": ""}
+{"task_id": "HumanEval/33", "solution": ""}
+{"task_id": "HumanEval/34", "solution": ""}
+{"task_id": "HumanEval/35", "solution": ""}
+{"task_id": "HumanEval/37", "solution": ""}
+{"task_id": "HumanEval/38", "solution": ""}
+{"task_id": "HumanEval/39", "solution": ""}
+{"task_id": "HumanEval/41", "solution": ""}
+{"task_id": "HumanEval/42", "solution": ""}
+{"task_id": "HumanEval/43", "solution": ""}
+{"task_id": "HumanEval/45", "solution": ""}
+{"task_id": "HumanEval/46", "solution": ""}
+{"task_id": "HumanEval/47", "solution": ""}
+{"task_id": "HumanEval/49", "solution": ""}
+{"task_id": "HumanEval/50", "solution": ""}
+{"task_id": "HumanEval/51", "solution": ""}
+{"task_id": "HumanEval/53", "solution": ""}
+{"task_id": "HumanEval/54", "solution": ""}
+{"task_id": "HumanEval/55", "solution": ""}
+{"task_id": "HumanEval/57", "solution": ""}
+{"task_id": "HumanEval/58", "solution": ""}
+{"task_id": "HumanEval/59", "solution": ""}
+{"task_id": "HumanEval/61", "solution": ""}
+{"task_id": "HumanEval/62", "solution": ""}
+{"task_id": "HumanEval/63", "solution": ""}
+{"task_id": "HumanEval/65", "solution": ""}
+{"task_id": "HumanEval/66", "solution": ""}
+{"task_id": "HumanEval/67", "solution": ""}
+{"task_id": "HumanEval/69", "solution": ""}
+{"task_id": "HumanEval/70", "solution": ""}
+{"task_id": "HumanEval/71", "solution": ""}
+{"task_id": "HumanEval/73", "solution": ""}
+{"task_id": "HumanEval/74", "solution": ""}
+{"task_id": "HumanEval/75", "solution": ""}
+{"task_id": "HumanEval/77", "solution": ""}
+{"task_id": "HumanEval/78", "solution": ""}
+{"task_id": "HumanEval/79", "solution": ""}
+{"task_id": "HumanEval/81", "solution": ""}
+{"task_id": "HumanEval/82", "solution": ""}
+{"task_id": "HumanEval/83", "solution": ""}
+{"task_id": "HumanEval/85", "solution": ""}
+{"task_id": "HumanEval/86", "solution": ""}
+{"task_id": "HumanEval/87", "solution": ""}
+{"task_id": "HumanEval/89", "solution": ""}
+{"task_id": "HumanEval/90", "solution": ""}
+{"task_id": "HumanEval/91", "solution": ""}
+{"task_id": "HumanEval/93", "solution": ""}
+{"task_id": "HumanEval/94", "solution": ""}
+{"task_id": "HumanEval/95", "solution": ""}
+{"task_id": "HumanEval/97", "solution": ""}
+{"task_id": "HumanEval/98", "solution": ""}
+{"task_id": "HumanEval/99", "solution": ""}
+{"task_id": "HumanEval/101", "solution": ""}
+{"task_id": "HumanEval/102", "solution": ""}
+{"task_id": "HumanEval/103", "solution": ""}
+{"task_id": "HumanEval/105", "solution": ""}
+{"task_id": "HumanEval/106", "solution": ""}
+{"task_id": "HumanEval/107", "solution": ""}
+{"task_id": "HumanEval/109", "solution": ""}
+{"task_id": "HumanEval/110", "solution": ""}
+{"task_id": "HumanEval/111", "solution": ""}
+{"task_id": "HumanEval/113", "solution": ""}
+{"task_id": "HumanEval/114", "solution": ""}
+{"task_id": "HumanEval/115", "solution": ""}
+{"task_id": "HumanEval/117", "solution": ""}
+{"task_id": "HumanEval/118", "solution": ""}
+{"task_id": "HumanEval/119", "solution": ""}
+{"task_id": "HumanEval/121", "solution": ""}
+{"task_id": "HumanEval/122", "solution": ""}
+{"task_id": "HumanEval/123", "solution": ""}
+{"task_id": "HumanEval/125", "solution": ""}
+{"task_id": "HumanEval/126", "solution": ""}
+{"task_id": "HumanEval/127", "solution": ""}
+{"task_id": "HumanEval/129", "solution": ""}
+{"task_id": "HumanEval/130", "solution": ""}
+{"task_id": "HumanEval/131", "solution": ""}
+{"task_id": "HumanEval/133", "solution": ""}
+{"task_id": "HumanEval/134", "solution": ""}
+{"task_id": "HumanEval/135", "solution": ""}
+{"task_id": "HumanEval/137", "solution": ""}
+{"task_id": "HumanEval/138", "solution": ""}
+{"task_id": "HumanEval/139", "solution": ""}
+{"task_id": "HumanEval/141", "solution": ""}
+{"task_id": "HumanEval/142", "solution": ""}
+{"task_id": "HumanEval/143", "solution": ""}
+{"task_id": "HumanEval/145", "solution": ""}
+{"task_id": "HumanEval/146", "solution": ""}
+{"task_id": "HumanEval/147", "solution": ""}
+{"task_id": "HumanEval/149", "solution": ""}
+{"task_id": "HumanEval/150", "solution": ""}
+{"task_id": "HumanEval/151", "solution": ""}
+{"task_id": "HumanEval/153", "solution": ""}
+{"task_id": "HumanEval/154", "solution": ""}
+{"task_id": "HumanEval/155", "solution": ""}
+{"task_id": "HumanEval/157", "solution": ""}
+{"task_id": "HumanEval/158", "solution": ""}
+{"task_id": "HumanEval/159", "solution": ""}
+{"task_id": "HumanEval/161", "solution": ""}
+{"task_id": "HumanEval/162", "solution": ""}
+{"task_id": "HumanEval/163", "solution": ""}

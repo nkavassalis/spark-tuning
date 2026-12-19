@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# up.sh: switch the cluster to Mistral 5 Nano at TP=2 across both Sparks. Stops every other model (stop_other_models), drops
+# the page cache, starts the recipe's server (scripts/start.sh, unmodified) on the head as rank 0, then on the worker as a
+# headless rank 1, and waits for the API. The multi-node flags go to `vllm serve` as start.sh's extra arguments.
+#   nemochonk/up.sh                    # TP=2, VARIANT=stock, MTP 3, 1M context
+#   EP=1 nemochonk/up.sh               # TP=2 + --enable-expert-parallel (the fork has not validated EP; measured here)
+#   VARIANT=S2 nemochonk/up.sh         # same weights, MXFP8 trunk on b12x instead of FlashInfer CUTLASS
+# Knobs (env): VARIANT (stock|S2; the recipe's re-quantizing variants are refused), EP (0), MTP (1), MTP_TOKENS (3),
+#   MAXLEN (1048576), MAXSEQS (16), MAXBATCHED (8192), GMU (0.75), all passed to the recipe's start.sh.
+# If API_KEY is set (cluster.env), the head serves with --api-key (benchmark lock-out). LIVE=1 serves without it.
+# While waiting for the API, the server is stopped if a node's MemAvailable falls below 2 GiB (the overcommit that hung the
+# head once, QWEN.md).
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+VARIANT=${VARIANT:-stock}; EP=${EP:-0}; LIVE=${LIVE:-0}
+case $VARIANT in stock|S2) ;; *) echo "VARIANT=$VARIANT re-quantizes the weights; only stock or S2 (lib.sh)"; exit 1 ;; esac
+KNOBS="VARIANT=$VARIANT MTP=${MTP:-1} MTP_TOKENS=${MTP_TOKENS:-3} MAXLEN=${MAXLEN:-1048576} MAXSEQS=${MAXSEQS:-16} MAXBATCHED=${MAXBATCHED:-8192} GMU=${GMU:-0.75} PORT=$PORT"
+EPARG=""; [ "$EP" = 1 ] && EPARG="--enable-expert-parallel"
+[ "$LIVE" = 1 ] && API_KEY=""
+
+. "$ROOT/scripts/models.sh"
+stop_other_models "$CNAME"   # never two models in memory at once
+for n in "$HEAD" "$WORKER"; do
+  on "$n" "[ -x ~/$NEMO_HOME/venv/bin/vllm ]" || { echo "no recipe install on $n; run nemochonk/setup_nodes.sh"; exit 1; }
+  make_container "$n"   # fresh container each start, so env changes in lib.sh apply
+done
+for n in "$WORKER" "$HEAD"; do drop_caches "$n"; done
+
+head_ip=$(link_ip "$HEAD")
+MN="--tensor-parallel-size 2 --nnodes 2 --master-addr $head_ip --master-port $MASTER_PORT $EPARG"
+KEYARG=""; [ -n "${API_KEY:-}" ] && KEYARG="--api-key $API_KEY"
+echo "== head (rank 0): $KNOBS EP=$EP"
+on "$HEAD" "cd $RECIPE_DIR && $(recipe_env) $KNOBS WAIT=0 ./scripts/start.sh $MN --node-rank 0 $KEYARG" < /dev/null
+for i in $(seq 1 60); do on "$HEAD" "timeout 1 bash -c '</dev/tcp/$head_ip/$MASTER_PORT'" 2>/dev/null && break; sleep 5; done
+echo "== worker (rank 1, headless)"
+on "$WORKER" "cd $RECIPE_DIR && $(recipe_env) $KNOBS WAIT=0 ./scripts/start.sh $MN --node-rank 1 --headless" < /dev/null
+
+echo "== waiting for the API (log on each node: ~/$NEMO_HOME/logs/serve_latest.log)"
+AUTH=""; [ -n "${API_KEY:-}" ] && AUTH="-H 'Authorization: Bearer $API_KEY'"
+t0=$(date +%s)
+for i in $(seq 1 180); do
+  if on "$HEAD" "curl -sf -m 5 $AUTH localhost:$PORT/v1/models" 2>/dev/null | grep -q "$SERVED_NAME"; then
+    echo "ready after $(( $(date +%s) - t0 )) s"; break; fi
+  for n in "$HEAD" "$WORKER"; do
+    avail=$(on "$n" "awk '/MemAvailable/{print int(\$2/1048576)}' /proc/meminfo")
+    if [ "$avail" -lt 2 ]; then
+      echo "MemAvailable ${avail} GiB on $n: stopping"; "$ROOT/nemochonk/down.sh"; exit 1; fi
+    if on "$n" "grep -qE 'EngineCore failed|Traceback' ~/$NEMO_HOME/logs/serve_latest.log 2>/dev/null"; then
+      echo "failed on $n:"; on "$n" "tail -40 ~/$NEMO_HOME/logs/serve_latest.log"; "$ROOT/nemochonk/down.sh"; exit 1; fi
+  done
+  sleep 10
+done
+[ "$i" = 180 ] && { echo "not ready after 30 min"; exit 1; }
+for n in "$HEAD" "$WORKER"; do
+  on "$n" "grep -E 'GPU KV cache size|Maximum concurrency|Model loading took' ~/$NEMO_HOME/logs/serve_latest.log | tail -3"
+  on "$n" "free -g | awk '/Mem:/{print \"$n mem used/avail GiB:\", \$3, \$7}'"
+done

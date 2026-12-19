@@ -1,0 +1,1 @@
+GSM8K accuracy 1277/1319 = 96.82%  -> results/NC-low/gsm8k_scored.json

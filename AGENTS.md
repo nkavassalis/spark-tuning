@@ -37,8 +37,21 @@ Public notes, scripts and measured results from tuning LLM serving on a 2-node D
   prefills 2.4× faster; BF16 is too slow (34 tok/s). **Removed from both nodes** on 2026-10-29 (weights, cache, image);
   `flint/setup_nodes.sh && flint/up.sh both` rebuilds it (~103 GB). The user's plan (2026-10-29) is Flint on the Mac mini as a pi
   escalation model, in the private repo `pi-escalation`, not here.
+- Mistral 5 Nano Preview (`mistralai/NemoChonk-Nano-95B-A7B-Preview`: 95.2B / 6.7B active, MXFP4 experts, 1M context, MTP 3) on
+  Mistral's vLLM fork via tonyd2wild's GB10 recipe (pinned, unmodified): `NEMOCHONK.md`. Set up 2026-12-18 at TP=2 (plain TP beats
+  TP+EP by ~2% decode, prefill a tie): 35.6–37.6 tok/s decode, ~3,700 tok/s cold prefill, **KV 9.4–9.5M tokens = 9× a full 1M
+  request** (one KV head, so each node holds the whole cache). Checkpoint weights only (`VARIANT=stock`/`S2`; the recipe's
+  re-quantizing variants are refused, user's call). Always reasons: top-level `reasoning_effort` `low`/`high`/`max`. Quality 2026-12-19:
+  LCB 73.8%, post-cutoff AtCoder 69.4% (ties DeepSeek and Flint, beats Qwen FP4-Local p<0.0001), ties Qwen on HE+/MBPP+/GSM8K, long context 99.3%.
 - Head-to-head: `QWEN_VS_MIMO.md` (and the three-way tables in `GLM.md`). **Current state (2026-10-29, back after the DeepSeek and Flint runs): nvidia
   FP4-Local (K=2, `LIVE=1`) serving on :8000 as `qwen3.8-flash-next`; config C is installed and comes back with `fp4local/down.sh --qwen`.**
+  **2026-11-16 to 2026-12-18 (user's call): the same model on the head alone** (`TP=1 LIVE=1 SPEC_TOKENS=2 fp4local/up.sh`, PLE on
+  disk, GMU 0.8) so the worker was free for other testing. `TP=1` is an option for later single-node use, not the standard config.
+  **Since 2026-12-18: Mistral 5 Nano at TP=2 on both nodes (`nemochonk/up.sh`); after its suite finished, the user decided (2026-12-19) to keep it
+  running and not return to Qwen. From 2026-12-19 02:09 UTC it served without the API key (`LIVE=1 nemochonk/up.sh`) as `nemochonk-nano`; **later on 2026-12-19 it was
+  locked again for the decode-speed research (user's call), so pi gets 401 until `LIVE=1 nemochonk/up.sh`**. pi config: the
+  `mistral` provider in `pi/models.json.example` (1M context; pi's `medium` maps to `high` because the server rejects `medium`). It has no boot unit as of 2026-12-19,
+  so after a power cut nothing serves until `LIVE=1 nemochonk/up.sh`. FP4-Local is stopped; `nemochonk/down.sh --fp4local` goes back.**
   MiMo and GLM FP4-Local are not on either node (head 2026-10-25, worker 2026-11-03); `mimo/setup_nodes.sh && mimo/up.sh` rebuilds
   MiMo (~178 GB download plus the rsync to the worker).
   **Auto-start (2026-11-03, after a power cut left the cluster down):** a systemd user unit `spark-fp4local.service` on each node
@@ -77,9 +90,9 @@ tell the user. Fixing it means scrubbing plus a history rewrite, and rotating an
 | `GLMFP4.md` | nvidia GLM FP4-Local: K sweep, speed, quality vs Qwen C / FP4-Local / E192 / E224, time-to-solve at C=1 |
 | `COMPARISON.md` | 2026-10-18 roll-up: every model × reasoning setting (Qwen off/low/medium/xhigh, MiMo off/on, GLM low/high/max): quality, time to solve, speed, usage advice |
 | `SGLANG.md` | 2026-10-18 research: no SGLang build reads FP4-Local (CSF expert scales: lossless offline fix; NVFP4 PLE table: needs an SGLang patch); published SGLang 2× Spark numbers not faster for single-user; nothing run |
-| `pi/models.json.example` | IP-free copy of the pi provider config for the live Qwen: temperature 0.6 via `samplingParams`, image input on |
+| `pi/models.json.example` | IP-free copy of the pi provider config: `qwen` (FP4-Local, temperature 0.6 via `samplingParams`, image input on) and `mistral` (Mistral 5 Nano, 1M context, card sampling, `thinkingLevelMap` onto `low`/`high`/`max`) |
 | `cluster.env.example` | template for the untracked `cluster.env` (HEAD, WORKER, API, REPO, MIMO_RECIPE, optional API_KEY) |
-| `scripts/` | Qwen-era benchmark tools; `bench_decode.py` works for any model (`--model`, `--url`); `prefix_probe.py` measures prefix-cache behaviour; `watch_stalls.sh` is the 2 s stall sampler; `models.sh` = `stop_other_models`, the one-model-at-a-time guard every `up.sh` calls (`test_models.sh` tests it offline); `check_repo.py` is the doc/script drift check |
+| `scripts/` | Qwen-era benchmark tools; `bench_decode.py` works for any model (`--model`, `--url`, `--extra` for top-level request fields); `prefix_probe.py` measures prefix-cache behaviour; `watch_stalls.sh` is the 2 s stall sampler; `models.sh` = `stop_other_models`, the one-model-at-a-time guard every `up.sh` calls (`test_models.sh` tests it offline); `check_repo.py` is the doc/script drift check |
 | `quality/` | quality-eval harness (runs on a node with docker; `API` env required). `NOTHINK_TEMP`/`NOTHINK_TOP_P` sample thinking-off runs (unset = greedy); `run_tts.sh` + `tts_score.py` time to solve at concurrency 1; `run_deep.sh` `LCB_DATA` picks the LCB problem file (default `lcb80.jsonl`) |
 | `configs/` | diffs applied to the Qwen deployment repo (`env.diff`, `start.sh.patch`, FP8 overlays) |
 | `mimo/lib.sh` | shared vars: pinned recipe commit, image, iface/HCA defaults, ports, `on`, `drop_caches` |
@@ -92,12 +105,14 @@ tell the user. Fixing it means scrubbing plus a history rewrite, and rotating an
 | `glm/setup_nodes.sh` | head download, MTP config flip (`num_nextn_predict_layers` 1), rsync to worker, image pull, patch script copy |
 | `glm/up.sh` / `glm/down.sh [--qwen]` | switch cluster to GLM (writes `~/glm-cache/serve.sh` per node, container `vllm_glm`) / stop it |
 | `glm/patch_vllm.py` | idempotent in-container patch of vLLM 0.31.0 so the standalone `mtp-nvfp4/` draft loads |
-| `fp4local/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh`, `boot.sh`, `install_boot.sh [--uninstall]` | FP4-Local at TP=2 with nvidia's recipe (compile on, user-approved 2026-10-16); `API_KEY` locks it for benchmarks, `LIVE=1` serves it to agents |
+| `fp4local/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh`, `boot.sh`, `install_boot.sh [--uninstall]` | FP4-Local at TP=2 with nvidia's recipe (compile on, user-approved 2026-10-16); `API_KEY` locks it for benchmarks, `LIVE=1` serves it to agents, `TP=1` runs it on the head alone (worker untouched but for its rank-1 container), `KEEP` leaves named non-model containers running |
 | `glmfp4/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh [--fp4local\|--qwen]` | GLM FP4-Local at TP=2 with nvidia's recipe (+ LM-only, max-num-seqs 8); knobs `SPEC_TOKENS`, `MAX_BATCHED`, `GMU`, `EP`, `LM_ONLY`; `API_KEY` lock-out |
 | `DEEPSEEK.md` | DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on TensorFold: recipe review, Mia vs LibertAI/TensorFold-card packs, no-NFS setup, speed, quality, contamination check |
 | `deepseek/lib.sh`, `setup_nodes.sh [--only N]`, `up.sh`, `down.sh [--fp4local\|--qwen]` | MiaAI-Lab's recipe (pinned `RECIPE_COMMIT`, unmodified) in its no-NFS mode: worker prepares, head gets rank 0's files; downloads/builds memory-capped (`DL_MEM`, `MEM_CAP`); `up.sh` runs the recipe's `./start.sh restart` (knobs `CONTEXT`, `PARALLEL`, `REASONING_EFFORT`, ...; `API_KEY` lock-out) |
 | `FLINT.md` | Recursive Flint NVFP4 / BF16 at TP=1 on one Spark each: setup, speed, quality vs the Mac int4, Qwen and DeepSeek |
 | `flint/lib.sh`, `setup_nodes.sh`, `up.sh [nvfp4\|bf16\|both]`, `down.sh [--fp4local\|--qwen]`, `run_suite.sh` | Flint on vLLM nightly (pinned digest), one variant per node; sha256-checked downloads in a memory-capped container; knobs `MAX_LEN`, `MAX_SEQS`, `GMU`, `CUDAGRAPH`; `API_KEY` lock-out; `run_suite.sh` is the quality suite run from the worker |
+| `NEMOCHONK.md` | Mistral 5 Nano Preview at TP=2: GB10 route (community recipe), the cross-node fused all-reduce fix, TP vs EP, KV at 1M context, speed, quality |
+| `nemochonk/lib.sh`, `setup_nodes.sh`, `up.sh`, `down.sh [--fp4local\|--qwen]`, `run_suite.sh` | tonyd2wild's recipe (pinned `RECIPE_COMMIT`, unmodified) made two-node: `make_container` adds the RDMA device, NCCL env and `VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0`; `up.sh` passes the TP flags through the recipe's `start.sh` (knobs `VARIANT` stock/S2, `EP`, `MTP`, `MTP_TOKENS`, `MAXLEN`, `MAXSEQS`, `MAXBATCHED`, `GMU`, `LIVE`; `API_KEY` lock-out); `run_suite.sh` is the quality suite run from the worker |
 | `LICENSE` | MIT (2026-10-17); vendored `mimo/toolcap/` keeps its upstream MIT notice |
 | `results/` | raw outputs; `results/mimo/` for MiMo |
 
@@ -123,7 +138,7 @@ scripts/test_models.sh                                 # stop_other_models, offl
 scripts/stage_pi_compaction.py --check                 # confirm the pi client staging (PI.md)
 node --test mimo/toolcap/*.test.cjs                    # 13 proxy unit tests, offline
 set -a; . ./cluster.env; set +a; mimo/test_mimo.py     # live: chat, tool-call parse, storm guard
-bash -n mimo/*.sh glm/*.sh glmfp4/*.sh fp4local/*.sh deepseek/*.sh flint/*.sh scripts/*.sh quality/*.sh    # syntax
+bash -n mimo/*.sh glm/*.sh glmfp4/*.sh fp4local/*.sh deepseek/*.sh flint/*.sh nemochonk/*.sh scripts/*.sh quality/*.sh    # syntax
 python3 -m py_compile scripts/*.py quality/*.py mimo/*.py glm/*.py
 ```
 Benchmarks (`scripts/bench_decode.py`, recipe `bench/mimobench.py` run on the head, `scripts/prefix_probe.py`) are

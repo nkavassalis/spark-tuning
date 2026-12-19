@@ -1,0 +1,1 @@
+HE+ subset n=41 plus-pass 39/41, wall 1313s, 32.0s/problem, 33.7s per solved, mean tokens 1309

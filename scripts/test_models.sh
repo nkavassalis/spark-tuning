@@ -22,7 +22,7 @@ on() {   # fake ssh: understands the three commands stop_other_models sends
 fail=0
 check() {   # check <name> <keep> <head before> <worker before> <expect: ok|refuse> <head after> <worker after>
   local out rc=0; RUN[h]=$3; RUN[w]=$4
-  out=$(stop_other_models "$2"; declare -p RUN) || rc=$?
+  out=$(STOP_NODES=${SN:-} stop_other_models "$2"; declare -p RUN) || rc=$?
   eval "$(grep '^declare -A RUN' <<<"$out" || true)"
   local got=ok; [ $rc -ne 0 ] && got=refuse
   local ha wa; ha=$(echo ${RUN[h]}); wa=$(echo ${RUN[w]})
@@ -43,4 +43,12 @@ check "ignores a quality-harness container" vllm_mimo    "vllm_fp4local" "vllm_f
 check "flint keeps both variants (one per node)" "vllm_flint_nvfp4 vllm_flint_bf16" "vllm_flint_nvfp4 vllm_fp4local" "vllm_flint_bf16 vllm_fp4local" ok "vllm_flint_nvfp4" "vllm_flint_bf16"
 check "fp4local up over both flints"       vllm_fp4local "vllm_flint_nvfp4" "vllm_flint_bf16" ok "" ""
 check "flint up over deepseek"             "vllm_flint_nvfp4 vllm_flint_bf16" "dsv41-1017-exl3-tf" "dsv41-1017-exl3-tf harness_y" ok "" "harness_y"
+# STOP_NODES=$HEAD (fp4local/up.sh TP=1): the worker is left as it is, including whatever runs there
+SN=h check "head only: worker model left running" vllm_fp4local "vllm_glmfp4" "vllm_flint_bf16" ok "" "vllm_flint_bf16"
+SN=h check "head only: unknown on worker is fine" vllm_fp4local "vllm_fp4local" "something_else" ok "vllm_fp4local" "something_else"
+SN=h check "head only: unknown on head refuses"   vllm_fp4local "something_else" "" refuse "" ""
+SN=h check "head only: config C still stopped"    vllm_fp4local "vllm-fn" "" ok "" ""
+check "KEEP: an extra kept name is not a refusal" "vllm_fp4local idle_shell" "idle_shell vllm_glm" "idle_shell" ok "idle_shell" "idle_shell"
+check "nemochonk up over the live fp4local"      nemochonk "vllm_fp4local" "vllm_fp4local" ok "" ""
+check "fp4local up over nemochonk"               vllm_fp4local "nemochonk" "nemochonk" ok "" ""
 exit $fail
