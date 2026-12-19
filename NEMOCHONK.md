@@ -6,7 +6,7 @@ parallelism if that works and is faster, at its full 1M context. How much KV doe
 the checkpoint's own weights only.
 
 **Status 2026-12-19:** serving at TP=2 on both nodes, `VARIANT=S2` with 2 MTP drafts over the pruned 32K draft vocabulary since the 2026-12-19 speed work (below: ~53–54 tok/s;
-stock with 3 drafts and the full draft head before that, ~37), 1,048,576 context, open to pi (`LIVE=1`, provider `mistral` in `pi/models.json.example`, a 256K window since 2026-12-19: see "Retrieval and prefill at 128K–768K"). The user's call
+stock with 3 drafts and the full draft head before that, ~37), 1,048,576 context, open to pi (`LIVE=1`, provider `mistral` in `pi/models.json.example`, a 384K window since the evening of 2026-12-19: see "Retrieval and prefill at 128K–768K"). The user's call
 (2026-12-19) is to keep Mistral running rather than return to Qwen. Current state lives in AGENTS.md Purpose.
 
 **Verdict (2026-12-19):** the best hard-problem coder on the cluster other than DeepSeek, and a statistical tie with it: LiveCodeBench
@@ -314,9 +314,10 @@ reverse lookup) stops at 128K. Same builder, longer prompts (`quality/run_deep.s
   Qwen config C stayed flat to 182K (3,640 tok/s, QWEN.md). Likely cause, not profiled: the sparse-attention indexer scores every
   earlier position for every new token and takes a top-2048 over them, which is all-against-all during prefill, on reference kernels.
   Decode is unaffected (it reads only the top-2048).
-- **pi gets a 256K window since 2026-12-19** (`contextWindow` 262144 in `pi/models.json.example`; compacts above ~222K): the highest
-  length measured clean, and a cold miss there already costs ~80 s. The server still accepts 1M. The 384K run (7/8, no runaway
-  answers) says a larger window is plausible; it stays at 256K (cold miss at 384K: ~2.3 min) until the user decides otherwise.
+- **pi's window (`contextWindow` in `pi/models.json.example`):** 262144 from 2026-12-19 (compacts above ~222K, the highest length
+  measured clean at the time), raised to **393216 (384K) the same evening** (user's call) after the 384K run came back 7/8 with no
+  runaway answers. pi compacts above ~353K. A cold miss near the top costs ~2.3 min of prefill, against ~80 s at 256K. The server
+  still accepts 1M.
 
 Files: `results/quality/NC-low-1m-dv32k/` (`longctx.jsonl` has `prompt_tokens`, `completion_tokens` and `e2e_s` per request).
 
