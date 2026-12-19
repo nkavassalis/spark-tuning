@@ -1,0 +1,85 @@
+{
+ "date": "2026-12-19",
+ "setup": "S2, TP=2, effort high, T=0, max_tokens 800, concurrency 1, 24 held-out prompts (draft-vocab corpus test split); full = full draft head 2 drafts; full-k3 = full head 3 drafts; dv32k = pruned 32K head 2 drafts",
+ "comparisons": {
+  "full vs full-rerun": {
+   "identical": 4,
+   "n": 24,
+   "first_divergence_chars": [
+    7,
+    34,
+    60,
+    66,
+    93,
+    94,
+    142,
+    206,
+    211,
+    220,
+    272,
+    303,
+    310,
+    312,
+    314,
+    341,
+    385,
+    506,
+    769,
+    1203
+   ]
+  },
+  "full vs full-k3": {
+   "identical": 4,
+   "n": 24,
+   "first_divergence_chars": [
+    20,
+    54,
+    55,
+    70,
+    93,
+    94,
+    178,
+    182,
+    211,
+    211,
+    272,
+    312,
+    334,
+    351,
+    404,
+    432,
+    506,
+    601,
+    622,
+    1288
+   ]
+  },
+  "full vs dv32k": {
+   "identical": 3,
+   "n": 24,
+   "first_divergence_chars": [
+    18,
+    20,
+    34,
+    45,
+    46,
+    55,
+    94,
+    142,
+    190,
+    201,
+    303,
+    308,
+    310,
+    312,
+    341,
+    371,
+    437,
+    464,
+    561,
+    601,
+    1814
+   ]
+  }
+ }
+}

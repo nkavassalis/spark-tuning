@@ -248,14 +248,16 @@ def cmd_gen_longctx(a):
     items = [json.loads(l) for l in open(a.data)]
 
     def fn(t):
+        t0 = time.time()
         r = post("/v1/chat/completions", {
             "model": MODEL, "messages": [{"role": "user", "content": t["context"] + "\n\n" + t["question"]}],
             "temperature": 0.0, "max_tokens": NOTHINK_MAX_TOKENS or 96, **NOTHINK_KWARGS})
+        e2e = round(time.time() - t0, 2)
         text = r["choices"][0]["message"]["content"] or ""
         got = {k: (re.search(rf"{k}:\s*`?([A-Za-z0-9_\-]+)", text) or [None, ""])[1] for k in ("A1", "A2", "A3")}
         ok = {k: got[k].strip("`() ") == v for k, v in t["answers"].items()}
         return {"task_id": t["task_id"], "length": t["length"], "prompt_tokens": r["usage"]["prompt_tokens"],
-                "raw": text, "got": got, "ok": ok}
+                "completion_tokens": r["usage"].get("completion_tokens"), "e2e_s": e2e, "raw": text, "got": got, "ok": ok}
     resumable_map(fn, items, a.out, int(os.environ.get("LONGCTX_CONC", "4")))
     rows = [json.loads(l) for l in open(a.out)]
     per = {}

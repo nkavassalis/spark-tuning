@@ -25,11 +25,15 @@ if [[ ! -s data/lcb80.jsonl ]]; then
     https://huggingface.co/datasets/livecodebench/code_generation_lite/resolve/main/test6.jsonl
   "${RUN_SANDBOX[@]}" python3 deep_eval.py lcb-prep --src /data/lcb_test6.jsonl --out /data/lcb80.jsonl --n 80
 fi
-[[ -s data/longctx.jsonl ]] || "${RUN_SANDBOX[@]}" python3 deep_eval.py longctx-prep --out /data/longctx.jsonl
+# LONGCTX_DATA picks the long-context file (default longctx.jsonl: 64K/128K x 24); a new name is built from
+# LONGCTX_LENGTHS (space-separated target tokens) and LONGCTX_PER (samples per length) on first use.
+LONGCTX_DATA=${LONGCTX_DATA:-longctx.jsonl}
+[[ -s data/$LONGCTX_DATA ]] || "${RUN_SANDBOX[@]}" python3 deep_eval.py longctx-prep --out "/data/$LONGCTX_DATA" \
+  ${LONGCTX_LENGTHS:+--lengths $LONGCTX_LENGTHS} ${LONGCTX_PER:+--per-length $LONGCTX_PER}
 
 if has longctx; then
   echo "== [$LABEL] long context"
-  "${RUN_NET[@]}" python3 deep_eval.py gen-longctx --data /data/longctx.jsonl --out "results/$LABEL/longctx.jsonl" | tee "$OUT/longctx_score.txt"
+  "${RUN_NET[@]}" python3 deep_eval.py gen-longctx --data "/data/$LONGCTX_DATA" --out "results/$LABEL/longctx.jsonl" | tee "$OUT/longctx_score.txt"
 fi
 if has humaneval; then
   echo "== [$LABEL] HumanEval+ thinking"

@@ -169,7 +169,7 @@ All at a 32K budget, T=0.6 unless noted, with Qwen FP4-Local `medium` for refere
 | Flint NVFP4 (one Spark) | 63.8 | 68.7 | 92.1 | 80.7 | 92.4 | 82 / 39 | **340** | **6,866** |
 | Flint BF16 (one Spark) | 68.8 | 80.0 on the first 55 only | 93.3 | — | — | 34 / 23 | 135 | 3,940 |
 | Flint int4 (Mac mini, `rec`) | 71.2 | 68.0 | 91.5 | 79.1 | — | 114–120 / 26–31 | 1 stream | ~600 |
-| Mistral 5 Nano `high`, T=1.0 (TP=2, 2026-12-18/19; [NEMOCHONK.md](NEMOCHONK.md#quality)) | 73.8 | 69.4 | 94.5 | 78.3 (`low`) | **99.3** (`low`) | 36–38 (1K/32K) | not run | ~3,700 |
+| Mistral 5 Nano `high`, T=1.0 (TP=2, 2026-12-18/19; [NEMOCHONK.md](NEMOCHONK.md#quality)) | 73.8 | 69.4 | 94.5 | 78.3 (`low`) | **99.3** (`low`) | 36–38 (1K/32K; 53–54 with S2 + pruned draft head, 2026-12-19) | 170 (S2 + pruned, 2026-12-19) | ~3,700 (~4,000 with S2) |
 
 - **On hard problems DeepSeek and Flint both beat Qwen**, and tie each other on the post-cutoff set (DeepSeek vs Flint NVFP4
   6 / 4, p=0.75). Every Qwen gap is p ≤ 0.013.
@@ -197,6 +197,7 @@ All at a 32K budget, T=0.6 unless noted, with Qwen FP4-Local `medium` for refere
 | GLM FP4-Local (K=3) | 41.0 / 36.8 | 35.3 / 75.3 / 93.7 | 2,170 / 2,164 | 2.02M | 7–8 GiB |
 | Mistral 5 Nano TP=2 (MTP 3, 2026-12-18) | 35.6 (effort `low`) / 37.6 (`high`); always reasons | — | ~3,716 (28K) / 3,651 (57K) | **9.44–9.50M** (1M context) | 21–22 GiB |
 | Mistral 5 Nano TP=2, `VARIANT=S2`, 2 drafts (2026-12-19) | 44.1 (T=0.6) / 44.8 (T=0), effort `high`; always reasons | — | not re-measured | 9.53M (1M context) | 21–22 GiB |
+| Mistral 5 Nano TP=2, S2, 2 drafts, **pruned 32K draft head** (2026-12-19, default since) | 52.8 (T=0.6) / 54.0 (T=0), effort `high`; always reasons | 50.3 / 136.0 / 170.1 (effort `low`) | ~4,000 (28K) / ~3,890 (57K) | ~9.5M (1M context) | 21–22 GiB |
 
 Qwen A and B thinking-on decode (2026-09-27, nothing sent): 44.4 and 39.0 tok/s. Warm prefix hits recompute 0 tokens on both
 FP4-Local builds and ~2.5K on Qwen C. Speed numbers are single runs with 6–15% spread on the recipe bench, and were valid only with
