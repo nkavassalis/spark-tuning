@@ -311,8 +311,8 @@ reverse lookup) stops at 128K. Same builder, longer prompts (`quality/run_deep.s
   a steady slide; 2–8 samples can't tell those apart. 257K–477K is untested.
 - **Prefill slows with length** (prefill = wall time minus answer tokens at ~50 tok/s): ~4,000 tok/s at 28K, ~3,080 at 250K, ~2,290 at
   500K, ~1,740 at 740K, so doubling 250K to 500K costs ~2.7× the time. Extrapolated, not measured: a cold 1M prompt takes ~10–11 min.
-  Qwen config C stayed flat to 182K (3,640 tok/s, QWEN.md). Likely cause, not profiled: the sparse-attention indexer scores every
-  earlier position for every new token and takes a top-2048 over them, which is all-against-all during prefill, on reference kernels.
+  Qwen config C stayed flat to 182K (3,640 tok/s, QWEN.md). Cause (profiled 2026-12-19, "Where long-prompt prefill time goes"): the sparse-attention indexer scores every
+  earlier position for every new token and takes a top-2048 over them, which is all-against-all during prefill.
   Decode is unaffected (it reads only the top-2048).
 - **pi's window (`contextWindow` in `pi/models.json.example`):** 262144 from 2026-12-19 (compacts above ~222K, the highest length
   measured clean at the time), raised to **393216 (384K) the same evening** (user's call) after the 384K run came back 7/8 with no
@@ -341,6 +341,42 @@ solves are within the noise of one sampled run. Against Qwen FP4-Local `medium` 
 problem, COMPARISON.md): Mistral now solves the hard problems in about two thirds of Qwen's time and still takes ~2× on easy ones.
 
 Files: `results/quality/TTS32-nc-high-dv32k/`, `results/quality/NC-low-384k-dv32k/`.
+
+### Where long-prompt prefill time goes (profile, 2026-12-19)
+
+Why prefill slows past ~64K (previous section). One cold 249,245-token prefill (`longctx/256000/1`) under vLLM's torch profiler
+(`PROFILE=1 PROF_WARMUP=0 PROF_ACTIVE=40 nemochonk/up.sh`, S2 + 2 drafts + pruned head, nothing else running): 90.7 s end to end
+with the profiler, 81.2 s of kernel time on rank 0, in 33 steps of 7,744 tokens.
+
+| Kernel time per step | first step (context 7.7K) | step 15 (124K) | step 30 (240K) | whole prefill |
+|---|---|---|---|---|
+| Indexer scoring, `deep_gemm::sm120_fp8_mqa_logits<32,…>` | 12 ms | 369 ms | **722 ms** | **13.3 s** |
+| Indexer top-2048, `topKPerRowPrefill` | 7 ms | 253 ms | **495 ms** | **8.3 s** |
+| NCCL all-reduce (`RING_LL`) | 397 ms | 363 ms | 353 ms | 11.4 s |
+| Everything else (MoE, GDP, GEMMs, norms, sparse attention itself) | ~1.5 s | ~1.5 s | ~1.5 s | ~48 s |
+| **Step total** | **1.93 s** (4,011 tok/s) | 2.49 s | **3.06 s** (2,528 tok/s) | 81.2 s |
+
+- **The whole slowdown is the indexer** (the part of DSA-style sparse attention that picks the top 2,048 earlier positions for
+  each token): its scoring and top-k grow with context, and everything else stays flat. At 250K they are 21.6 s, 27% of
+  the prefill. Extrapolated (not measured): ~42% at 500K, ~59% at 1M.
+- **Scoring does 8× the needed math.** Mistral 5's indexer has 4 heads, but DeepGEMM's MQA-logits kernel only takes 32 or 64
+  (`csrc/apis/attention.hpp`), so the fork pads 4 to 32 (`_padded_indexer_num_heads` in
+  `models/mistral/mistral_large5/nvidia/indexer.py`). The other 28 heads are computed and multiplied by zero weights. Both ranks run the full indexer (it isn't split by TP).
+- **Top-k reads a full FP32 score table.** The fork's fused scoring + top-k kernel (`fused_mqa_topk_prefill`, which never writes
+  the table) requires 32 real heads *and* SM100, so GB10 takes the unfused path. At 250K that table is ~1.1 TB written and read
+  again across the 9 indexer layers, which is about the 8.3 s of top-k at GB10's 273 GB/s.
+- **Estimated headroom** (arithmetic on this profile, not measured): a 4-head scoring path at the same efficiency would save ~11.6 s
+  at 250K, ~47 s at 500K and ~186 s at 1M. A fused path for SM120 would save most of the top-k on top (~8 / ~33 / ~133 s).
+  Together: a cold 500K prompt from ~3.5 min to ~2 min, 1M from ~10 min to ~4.5 min. That needs kernel work in the fork, so it
+  is drafted as an issue for Mistral (`nemochonk/upstream-indexer-issue.md`), not patched here.
+- **The all-reduce isn't link-bound.** NCCL picks its low-latency `LL` protocol even for these ~48 MB messages (~3.1 ms each).
+  Forcing `NCCL_PROTO=Simple` (new pass-through knob in `nemochonk/lib.sh`) changed nothing: cold prefill 7.13 / 7.04 s at 28K and
+  14.41 s at 57K (one outlier at 16.91 s), vs 7.07 / 7.06 and 14.54 / 14.56 with the default; decode at 1K, T=0 50.5 / 49.3 / 58.0
+  vs 52.2 / 57.5 / 57.4 tok/s (noise). Most of that time is one rank waiting for the other. The default stays.
+
+Files: `results/nemochonk/nemochonk-tp2-S2-dv32k-prefill256k-profile-2026-12-19.json` (per step),
+`results/nemochonk/nemochonk-tp2-S2-dv32k-prefill256k-profile-rank0-2026-12-19.txt` (kernel table),
+`results/nemochonk/nemochonk-tp2-S2-dv32k-nccl-simple-2026-12-19.json`.
 
 ## Quality
 
