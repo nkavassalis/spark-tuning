@@ -301,6 +301,7 @@ reverse lookup) stops at 128K. Same builder, longer prompts (`quality/run_deep.s
 |---|---|---|---|---|---|
 | 128K | 116–133K | 8/8 | 24/24 | 0 | (cache hits: the suite had just sent these prompts) |
 | 256K | 237–313K | **8/8** | **24/24** | 0 | ~3,080 tok/s (~80 s) |
+| 384K (run separately 2026-12-19, `NC-low-384k-dv32k`) | 363–382K | **7/8** | **23/24** (one two-hop miss) | 0 | ~2,630 tok/s (~2.3 min) |
 | 512K | 478–520K | **3/8** | 13/24 | **3** | ~2,290 tok/s (~3.6 min) |
 | 768K | 737–742K | 2/2 | 6/6 | 0 | ~1,740 tok/s (~7 min) |
 
@@ -314,9 +315,31 @@ reverse lookup) stops at 128K. Same builder, longer prompts (`quality/run_deep.s
   earlier position for every new token and takes a top-2048 over them, which is all-against-all during prefill, on reference kernels.
   Decode is unaffected (it reads only the top-2048).
 - **pi gets a 256K window since 2026-12-19** (`contextWindow` 262144 in `pi/models.json.example`; compacts above ~222K): the highest
-  length measured clean, and a cold miss there already costs ~80 s. The server still accepts 1M.
+  length measured clean, and a cold miss there already costs ~80 s. The server still accepts 1M. The 384K run (7/8, no runaway
+  answers) says a larger window is plausible; it stays at 256K (cold miss at 384K: ~2.3 min) until the user decides otherwise.
 
 Files: `results/quality/NC-low-1m-dv32k/` (`longctx.jsonl` has `prompt_tokens`, `completion_tokens` and `e2e_s` per request).
+
+### Time to solve on the 2026-12-19 setup
+
+Same subsets and settings as the 2026-12-18 run in [Quality](#quality) (every 4th HumanEval+ and every 8th LiveCodeBench problem,
+one at a time, effort `high`, card sampling, 32K budget), on S2 + 2 drafts + pruned draft head. Label `TTS32-nc-high-dv32k`.
+
+| | 2026-12-18 (stock, 3 drafts, full head) | **2026-12-19 (S2, 2 drafts, pruned head)** |
+|---|---|---|
+| HE+ solved / 41 | 39 | 39 |
+| HE+ seconds per problem | 32.0 (1,309 tokens mean) | **28.2** (1,618 tokens mean) |
+| LCB solved / 10 | 5 | **7** (2 more, none lost; p=0.5) |
+| LCB seconds per problem | 591 | **377** (−36%) |
+| LCB mean tokens / at the 32K cap | 22,218 / 4 | 20,471 / 2 |
+| Tokens per second of wall time (LCB) | 37.6 | **54.4** (+45%) |
+
+The per-token speed-up carries straight into time to solve: a hard problem now takes ~6.3 min instead of ~9.9. The HE+ gain looks
+smaller only because this run happened to write 24% more tokens (sampling at temperature 1.0); per token it is +40%. The two extra LCB
+solves are within the noise of one sampled run. Against Qwen FP4-Local `medium` (14.3 s per HE+ problem, 564 s and 1/10 per LCB
+problem, COMPARISON.md): Mistral now solves the hard problems in about two thirds of Qwen's time and still takes ~2× on easy ones.
+
+Files: `results/quality/TTS32-nc-high-dv32k/`, `results/quality/NC-low-384k-dv32k/`.
 
 ## Quality
 
@@ -362,6 +385,7 @@ What it means:
 - **On easy code, math and long context it ties Qwen.** It leads on long context (99.3 vs 97.2, not tested for significance).
 - **The cost is time.** At about 37 tok/s with reasoning that can't be switched off, an easy HumanEval+ problem takes 32 s against
   14 s for Qwen `medium` and 19 s for DeepSeek. On hard problems it spends about the same time as Qwen but solves 5 of 10 instead of 1.
+  Retimed 2026-12-19 on S2 + pruned head: 28.2 s per HE+ problem, 377 s and 7/10 per LCB problem ("Time to solve on the 2026-12-19 setup").
 - **The 32K cap still binds:** 14/80 LCB and 42/147 AtCoder answers stopped at it, so a larger budget may add more.
 - One run per cell, at the card's temperature 1.0. Temperature 0.6 and effort `max` were not tried.
 

@@ -1,0 +1,30 @@
+{
+ "per_task": {
+  "longctx/384000/0/A1": true,
+  "longctx/384000/0/A2": true,
+  "longctx/384000/0/A3": true,
+  "longctx/384000/1/A1": true,
+  "longctx/384000/1/A2": true,
+  "longctx/384000/1/A3": true,
+  "longctx/384000/2/A1": true,
+  "longctx/384000/2/A2": true,
+  "longctx/384000/2/A3": true,
+  "longctx/384000/3/A1": true,
+  "longctx/384000/3/A2": false,
+  "longctx/384000/3/A3": true,
+  "longctx/384000/4/A1": true,
+  "longctx/384000/4/A2": true,
+  "longctx/384000/4/A3": true,
+  "longctx/384000/5/A1": true,
+  "longctx/384000/5/A2": true,
+  "longctx/384000/5/A3": true,
+  "longctx/384000/6/A1": true,
+  "longctx/384000/6/A2": true,
+  "longctx/384000/6/A3": true,
+  "longctx/384000/7/A1": true,
+  "longctx/384000/7/A2": true,
+  "longctx/384000/7/A3": true
+ },
+ "accuracy": 0.9583333333333334,
+ "n": 24
+}
