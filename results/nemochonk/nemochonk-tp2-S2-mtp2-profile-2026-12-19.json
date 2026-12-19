@@ -1,0 +1,101 @@
+{
+ "date": "2026-12-19",
+ "config": "TP=2, VARIANT=S2, MTP 2 drafts, effort high, T=0, 31-token prompt, 400 tokens ignore_eos, API key locked, nothing else running",
+ "profiler": "vLLM torch profiler, warmup 10 / active 30 engine steps (CUDA graphs on); per step = kernel time / 30",
+ "breakdown": {
+  "rank0": {
+   "lm_head, draft passes (cuBLAS GEMV, BF16)": {
+    "ms_per_step": 9.55,
+    "calls_per_step": 5.2
+   },
+   "GDP projections (CUTLASS sm80 GEMM, BF16)": {
+    "ms_per_step": 8.55,
+    "calls_per_step": 33.2
+   },
+   "MoE experts MXFP4 (Humming) + routing": {
+    "ms_per_step": 8.34,
+    "calls_per_step": 217.0
+   },
+   "FP8 trunk GEMMs (b12x)": {
+    "ms_per_step": 4.13,
+    "calls_per_step": 206.4
+   },
+   "lm_head, verify pass (CUTLASS sm80 GEMM, BF16)": {
+    "ms_per_step": 3.59,
+    "calls_per_step": 1.0
+   },
+   "NCCL all-reduce / all-gather": {
+    "ms_per_step": 3.37,
+    "calls_per_step": 117.6
+   },
+   "other BF16 GEMMs (CUTLASS sm80)": {
+    "ms_per_step": 3.09,
+    "calls_per_step": 136.0
+   },
+   "other small kernels (norms, elementwise, copies)": {
+    "ms_per_step": 1.79,
+    "calls_per_step": 1021.7
+   },
+   "other cuBLAS": {
+    "ms_per_step": 1.34,
+    "calls_per_step": 69.2
+   },
+   "GDP recurrence": {
+    "ms_per_step": 0.9,
+    "calls_per_step": 66.0
+   },
+   "sparse MQA attention": {
+    "ms_per_step": 0.24,
+    "calls_per_step": 95.0
+   },
+   "_total_ms_per_step": 44.91
+  },
+  "rank1": {
+   "lm_head, draft passes (cuBLAS GEMV, BF16)": {
+    "ms_per_step": 9.43,
+    "calls_per_step": 5.2
+   },
+   "GDP projections (CUTLASS sm80 GEMM, BF16)": {
+    "ms_per_step": 8.43,
+    "calls_per_step": 33.0
+   },
+   "MoE experts MXFP4 (Humming) + routing": {
+    "ms_per_step": 8.33,
+    "calls_per_step": 216.1
+   },
+   "FP8 trunk GEMMs (b12x)": {
+    "ms_per_step": 4.13,
+    "calls_per_step": 205.5
+   },
+   "NCCL all-reduce / all-gather": {
+    "ms_per_step": 3.84,
+    "calls_per_step": 117.2
+   },
+   "lm_head, verify pass (CUTLASS sm80 GEMM, BF16)": {
+    "ms_per_step": 3.54,
+    "calls_per_step": 1.0
+   },
+   "other BF16 GEMMs (CUTLASS sm80)": {
+    "ms_per_step": 3.08,
+    "calls_per_step": 135.5
+   },
+   "other small kernels (norms, elementwise, copies)": {
+    "ms_per_step": 1.76,
+    "calls_per_step": 1018.4
+   },
+   "other cuBLAS": {
+    "ms_per_step": 1.3,
+    "calls_per_step": 68.9
+   },
+   "GDP recurrence": {
+    "ms_per_step": 0.9,
+    "calls_per_step": 65.7
+   },
+   "sparse MQA attention": {
+    "ms_per_step": 0.25,
+    "calls_per_step": 94.4
+   },
+   "_total_ms_per_step": 44.98
+  }
+ }
+}

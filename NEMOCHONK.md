@@ -159,6 +159,22 @@ What this says about decode speed (the floors are byte counts ÷ GB10's 273 GB/s
 Files: `results/nemochonk/nemochonk-tp2-stock-mtp2-profile-2026-12-19.json` (both ranks, grouped) and
 `results/nemochonk/nemochonk-tp2-stock-mtp2-profile-rank0-2026-12-19.txt` (the profiler's kernel table).
 
+### `VARIANT=S2`: same weights, faster FP8 kernel (2026-12-19)
+
+The recipe's S2 runs the checkpoint as shipped but sends its FP8-scaled layers to b12x instead of FlashInfer CUTLASS (the recipe
+measured KL against stock at the noise floor, 0.0047 vs 0.0047). It is not a re-quantization. Same bench as the draft sweep, 2 drafts:
+
+| Variant | tok/s T=0 | tok/s T=0.6 | accepted length | ms per step | FP8 trunk GEMMs in the profile | KV pool |
+|---|---|---|---|---|---|---|
+| stock | 39.8 | 38.7 | 1.99 / 1.94 | 50.1 | 10.3 ms per step (FlashInfer CUTLASS) | 9.56M |
+| **S2** | **44.8** | **44.1** | 1.98 / 1.95 | **44.1** | **4.1 ms** (b12x) | 9.53M |
+
+**+13–14% decode, and every cell is faster** (1K and 128K, all three tasks). The profile accounts for it: the FP8 GEMMs drop by
+6.2 ms per step and nothing else moves (kernel total 44.9 ms per step against 44.1 measured). Against the 2026-12-18 setup (stock,
+3 drafts: 37.6 tok/s at T=0.6, effort `high`), S2 with 2 drafts is +17%. Quality on S2: partial rerun below.
+
+Files: `results/nemochonk/nemochonk-tp2-S2-mtp2-sweep-2026-12-19.json`, `results/nemochonk/nemochonk-tp2-S2-mtp2-profile-2026-12-19.json`.
+
 ## Quality
 
 Measured 2026-12-18/19 (`nemochonk/run_suite.sh` from the worker, labels `NC-*`). Sampling as on the card (temperature 1.0, top_p 1.0,
@@ -209,7 +225,7 @@ What it means:
 ## Not measured / caveats
 
 - One run per speed cell (median of 3 inside); TP vs EP decode differs by ~2%, near the noise.
-- `VARIANT=S2` not measured on two nodes (recipe, one Spark, MTP 3: 32.7 vs 29.3 tok/s, +12%, same weights). MTP draft lengths: swept 2026-12-19 (above);
+- `VARIANT=S2` decode measured on two nodes 2026-12-19 (above). MTP draft lengths: swept 2026-12-19 (above);
   GMU other than the recipe's 0.75 (it leaves ~19–20 GiB of the node outside vLLM), concurrency / aggregate throughput, vision,
   and a real 1M-token request at TP=2: not run yet. The recipe passed a 1,048,085-token needle on one Spark.
 - The fork is a reference implementation ("not max brrrr") and the GB10 route is a two-day-old community patch.
