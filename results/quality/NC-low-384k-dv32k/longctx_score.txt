@@ -1,0 +1,4 @@
+  ctx 384000  A1 (retrieve): 8/8
+  ctx 384000  A2 (two-hop): 7/8
+  ctx 384000  A3 (reverse): 8/8
+long-context accuracy 23/24 = 95.8%  (mean prompt 369,665 tokens)
