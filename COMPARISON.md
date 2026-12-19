@@ -196,6 +196,7 @@ All at a 32K budget, T=0.6 unless noted, with Qwen FP4-Local `medium` for refere
 | GLM E224 (K=2) | 30.0 / 27.9 | 26.6 / 70.6 / 86.7 | 1,950 / 1,987 | 2.11M | 11–13 GiB |
 | GLM FP4-Local (K=3) | 41.0 / 36.8 | 35.3 / 75.3 / 93.7 | 2,170 / 2,164 | 2.02M | 7–8 GiB |
 | Mistral 5 Nano TP=2 (MTP 3, 2026-12-18) | 35.6 (effort `low`) / 37.6 (`high`); always reasons | — | ~3,716 (28K) / 3,651 (57K) | **9.44–9.50M** (1M context) | 21–22 GiB |
+| Mistral 5 Nano TP=2, `VARIANT=S2`, 2 drafts (2026-12-19) | 44.1 (T=0.6) / 44.8 (T=0), effort `high`; always reasons | — | not re-measured | 9.53M (1M context) | 21–22 GiB |
 
 Qwen A and B thinking-on decode (2026-09-27, nothing sent): 44.4 and 39.0 tok/s. Warm prefix hits recompute 0 tokens on both
 FP4-Local builds and ~2.5K on Qwen C. Speed numbers are single runs with 6–15% spread on the recipe bench, and were valid only with

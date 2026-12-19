@@ -41,15 +41,15 @@ Public notes, scripts and measured results from tuning LLM serving on a 2-node D
   Mistral's vLLM fork via tonyd2wild's GB10 recipe (pinned, unmodified): `NEMOCHONK.md`. Set up 2026-12-18 at TP=2 (plain TP beats
   TP+EP by ~2% decode, prefill a tie): 35.6–37.6 tok/s decode, ~3,700 tok/s cold prefill, **KV 9.4–9.5M tokens = 9× a full 1M
   request** (one KV head, so each node holds the whole cache). Checkpoint weights only (`VARIANT=stock`/`S2`; the recipe's
-  re-quantizing variants are refused, user's call). Always reasons: top-level `reasoning_effort` `low`/`high`/`max`. Quality 2026-12-19:
+  re-quantizing variants are refused, user's call; `S2` is a kernel switch on the same weights, default since 2026-12-19). Always reasons: top-level `reasoning_effort` `low`/`high`/`max`. Quality 2026-12-19:
   LCB 73.8%, post-cutoff AtCoder 69.4% (ties DeepSeek and Flint, beats Qwen FP4-Local p<0.0001), ties Qwen on HE+/MBPP+/GSM8K, long context 99.3%.
 - Head-to-head: `QWEN_VS_MIMO.md` (and the three-way tables in `GLM.md`). **Current state (2026-10-29, back after the DeepSeek and Flint runs): nvidia
   FP4-Local (K=2, `LIVE=1`) serving on :8000 as `qwen3.8-flash-next`; config C is installed and comes back with `fp4local/down.sh --qwen`.**
   **2026-11-16 to 2026-12-18 (user's call): the same model on the head alone** (`TP=1 LIVE=1 SPEC_TOKENS=2 fp4local/up.sh`, PLE on
   disk, GMU 0.8) so the worker was free for other testing. `TP=1` is an option for later single-node use, not the standard config.
   **Since 2026-12-18: Mistral 5 Nano at TP=2 on both nodes (`nemochonk/up.sh`); after its suite finished, the user decided (2026-12-19) to keep it
-  running and not return to Qwen. From 2026-12-19 02:09 UTC it served without the API key (`LIVE=1 nemochonk/up.sh`) as `nemochonk-nano`; **later on 2026-12-19 it was
-  locked again for the decode-speed research (user's call), so pi gets 401 until `LIVE=1 nemochonk/up.sh`**. pi config: the
+  running and not return to Qwen. It was locked with the API key for the 2026-12-19 speed research (MTP draft sweep, profile, `VARIANT=S2`), then
+  relaunched open to pi (`LIVE=1 nemochonk/up.sh`, now S2 with 2 drafts by default: ~44 tok/s, +17% on the 2026-12-18 setup, quality unchanged) on 2026-12-19. pi config: the
   `mistral` provider in `pi/models.json.example` (1M context; pi's `medium` maps to `high` because the server rejects `medium`). It has no boot unit as of 2026-12-19,
   so after a power cut nothing serves until `LIVE=1 nemochonk/up.sh`. FP4-Local is stopped; `nemochonk/down.sh --fp4local` goes back.**
   MiMo and GLM FP4-Local are not on either node (head 2026-10-25, worker 2026-11-03); `mimo/setup_nodes.sh && mimo/up.sh` rebuilds
