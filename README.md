@@ -39,6 +39,7 @@ and the 300K window.
 
 | Path | What |
 |---|---|
+| `CHANGELOG.md` | dated change notes |
 | `QWEN.md`, `FP8DENSE.md` | Qwen3.8-Flash-Next tuning: MTP, NCCL/control plane, FP8-dense evaluation, failures |
 | `MIMO.md` | MiMo-V2.6-Flash setup on this cluster, tool-call loop mitigations, measurements |
 | `QWEN_VS_MIMO.md` | same-cluster head-to-head: decode, concurrency, prefill, HumanEval+/MBPP+/GSM8K/LCB/long context |
@@ -61,6 +62,9 @@ and the 300K window.
 | `flint/` | Flint setup / switch scripts (`setup_nodes.sh`, `up.sh [nvfp4\|bf16\|both]`, `down.sh [--fp4local\|--qwen]`) the quality suite (`run_suite.sh`), the MTP sweep (`sweep_mtp.sh`) and the pruned draft head (`draft_vocab.py`, `patch_draft_vocab.py`) |
 | `nemochonk/` | Mistral 5 Nano setup / switch scripts around tonyd2wild's GB10 recipe (`setup_nodes.sh`, `up.sh`, `down.sh [--fp4local\|--qwen]`) the quality suite (`run_suite.sh`), the MTP sweep (`sweep_mtp.sh`) and the pruned draft head (`draft_vocab.py`, `patch_draft_vocab.py`) |
 | `results/` | raw benchmark and eval outputs |
+
+`nemochonk/up.sh` also passes `--enable-prompt-tokens-details` and `--enable-per-request-metrics` through its shared launch
+arguments on every launch (2026-12-26); see [NEMOCHONK.md](NEMOCHONK.md#setup) for the measurement caveat.
 
 ## Parallel layout
 
