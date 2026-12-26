@@ -19,6 +19,8 @@ VARIANT=${VARIANT:-S2}; EP=${EP:-0}; LIVE=${LIVE:-0}
 case $VARIANT in stock|S2) ;; *) echo "VARIANT=$VARIANT re-quantizes the weights; only stock or S2 (lib.sh)"; exit 1 ;; esac
 KNOBS="VARIANT=$VARIANT MTP=${MTP:-1} MTP_TOKENS=${MTP_TOKENS:-2} MAXLEN=${MAXLEN:-1048576} MAXSEQS=${MAXSEQS:-16} MAXBATCHED=${MAXBATCHED:-8192} GMU=${GMU:-0.75} PORT=$PORT"
 EPARG=""; [ "$EP" = 1 ] && EPARG="--enable-expert-parallel"
+# Keep final request usage/cache details across recipe-managed launches.
+METRICS_ARG="--enable-prompt-tokens-details --enable-per-request-metrics"
 # Dotted keys, not JSON: start.sh re-splits its arguments through bash -c, which would strip JSON's quotes.
 INDEXER_HEADS=${INDEXER_HEADS-4}   # unset = 4 (Mistral 5 Nano's real indexer heads, 2026-12-19); set but empty = DeepGEMM over 32 padded
 DRAFT_VOCAB=${DRAFT_VOCAB-$ROOT/results/nemochonk/draft-vocab-32k.json}   # unset = the 32K list; set but empty = full head
@@ -44,7 +46,7 @@ done
 for n in "$WORKER" "$HEAD"; do drop_caches "$n"; done
 
 head_ip=$(link_ip "$HEAD")
-MN="--tensor-parallel-size 2 --nnodes 2 --master-addr $head_ip --master-port $MASTER_PORT $EPARG $PROFARG"
+MN="--tensor-parallel-size 2 --nnodes 2 --master-addr $head_ip --master-port $MASTER_PORT $EPARG $PROFARG $METRICS_ARG"
 KEYARG=""; [ -n "${API_KEY:-}" ] && KEYARG="--api-key $API_KEY"
 echo "== head (rank 0): $KNOBS EP=$EP"
 on "$HEAD" "cd $RECIPE_DIR && $(recipe_env) $KNOBS WAIT=0 ./scripts/start.sh $MN --node-rank 0 $KEYARG" < /dev/null

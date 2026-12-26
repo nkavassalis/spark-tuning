@@ -81,6 +81,7 @@ tell the user. Fixing it means scrubbing plus a history rewrite, and rotating an
 | Path | Responsibility |
 |---|---|
 | `README.md` | human entry point: index, setup, switching models, tests |
+| `CHANGELOG.md` | dated change notes |
 | `QWEN.md`, `FP8DENSE.md` | Qwen tuning write-up (MTP K, NCCL/control plane, FP8-dense eval, failures, timeline) |
 | `MIMO.md` | MiMo setup, **tool-call storm mitigations and caveats**, measurements, open items |
 | `QWEN_VS_MIMO.md` | same-cluster comparison; Qwen quality numbers reused from 2026-09-27/28 runs, not rerun (user's call) |
@@ -151,6 +152,9 @@ TTFT exceeds ~0.3 s.
 ## Design decisions and why
 - **Recipe used unmodified, pinned** (`RECIPE_COMMIT` in `mimo/lib.sh`). Our scripts wrap it, so upstream fixes come
   from bumping the pin instead of from local forks.
+- **Request metrics flags stay in the launcher (2026-12-26):** `nemochonk/up.sh` adds `--enable-prompt-tokens-details` and
+  `--enable-per-request-metrics` to the shared extra launch arguments. These flags provide final request usage/cache details;
+  server-wide counters are not treated as per-request live prefill measurements.
 - **Weights/cache under `$HOME`, not `/var/tmp`**: systemd-tmpfiles cleans `/var/tmp` after 30 days.
 - **Worker gets its own copy via rsync over CX7** instead of NFS: no root needed, and the worker disk has room.
 - **Page-cache drop via privileged container**: no passwordless sudo. GMU 0.90 needs it.
@@ -261,6 +265,8 @@ written before a later model existed. Rules:
   followed settled it as recompute (182,012 tokens re-prefilled; see Known issues and QWEN.md).
 - C6 re-check (218.4 tok/s, 2026-10-15) is a single run; spread on this bench was previously measured at 6-15%.
 - Prefix-cache results (cold/warm/competing/idle) are one run each, no repeat spread.
+- The 2026-12-26 request-metrics launcher change was checked offline only; no server restart or live vLLM request was performed
+  for this PR.
 
 ## Do-not-touch (ask the user first)
 - Don't enable torch.compile / compilation modes or raise GMU above the recipe's 0.90. A memory overcommit hung

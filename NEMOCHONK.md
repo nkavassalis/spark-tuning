@@ -53,6 +53,10 @@ precompiled kernels; nothing is compiled. The recipe is single-node; `nemochonk/
 | `nemochonk/down.sh [--fp4local\|--qwen]` | the recipe's `stop.sh` on both, container stopped; optionally back to Qwen |
 | `nemochonk/run_suite.sh` | the quality suite, run from the worker (below) |
 
+**Request metrics (2026-12-26):** `nemochonk/up.sh` passes `--enable-prompt-tokens-details` and
+`--enable-per-request-metrics` through the shared launch arguments on every launch, so the recipe-managed path retains final per-request
+usage/cache details. This is a launcher change only; it does not claim live per-request prefill throughput.
+
 Variants: the recipe's fastest configurations (`E32` 71.5 tok/s, `E`, `B`, `A`, `C`, `D` on one Spark) re-quantize the BF16 and
 MXFP8 trunk to INT4/MXFP8/NVFP4 at load time (the recipe measured KL 0.01–0.03 against stock). `up.sh` refuses them. Allowed:
 `stock`, and `S2` (same weights, MXFP8 trunk on b12x instead of FlashInfer CUTLASS; the recipe measured KL at the noise floor).
